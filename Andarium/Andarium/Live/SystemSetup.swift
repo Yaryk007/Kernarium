@@ -164,7 +164,7 @@ nonisolated enum SystemInstallation {
     static let officialURL = URL(string: "https://github.com/imxieyi/Kernarium/releases/download/andarium-1.2/Andarium-1.2-19.ipa")!
     static let officialBytes: Int64 = 1_269_242_800
     private static let officialRelease = "20261201-los24-r33"
-    private static let officialSHA256 = "c15d8135aad2e93c397937fca03adb19c67a17e72ffbc9d1d44f7c1d3a0a43d7"
+    static let officialSHA256 = "c15d8135aad2e93c397937fca03adb19c67a17e72ffbc9d1d44f7c1d3a0a43d7"
     private static let selectedKey = "andariumSelectedInstalledAndroid"
     static let showPickerKey = "andariumChooseAndroidNextLaunch"
 
@@ -232,12 +232,14 @@ nonisolated enum SystemInstallation {
 
     /// Extract only the files the runtime reads. The destination becomes visible
     /// to the app only after the release has passed validation.
-    static func install(_ archive: URL, choice: GuestSystemChoice, at destination: URL) throws {
+    /// `preverified`: the caller has already matched the archive to the
+    /// official digest, so it is not read a second time.
+    static func install(_ archive: URL, choice: GuestSystemChoice, at destination: URL, preverified: Bool = false) throws {
         let manager = FileManager.default
         guard !manager.fileExists(atPath: destination.path) else { throw Problem.alreadyInstalled }
         let source = try ZipFileSource(contentsOf: archive)
         guard source.size <= archiveLimit else { throw Problem.archive }
-        if choice == .lineage, try archiveDigest(archive) != officialSHA256 { throw Problem.checksum }
+        if choice == .lineage, !preverified, try archiveDigest(archive) != officialSHA256 { throw Problem.checksum }
 
         let release = try ZipArchive(source: source, checkpoint: { try Task.checkCancellation() })
         let manifests = release.entries.filter {

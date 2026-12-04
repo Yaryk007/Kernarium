@@ -107,7 +107,8 @@ nonisolated enum GuestSystemInstaller {
             InstallLog.note("Image: \(image.lastPathComponent), \(byteSize(image))")
             if choice == .lineage {
                 await report(.working("Installing LineageOS r33…"))
-                try SystemInstallation.install(image, choice: choice, at: destination)
+                // A download is checked before it is kept; a picked file is not.
+                try SystemInstallation.install(image, choice: choice, at: destination, preverified: local == nil)
                 work.discard()
                 return
             }
@@ -168,12 +169,18 @@ nonisolated enum GuestSystemInstaller {
         if let local { return local }
         if work.done(.download), FileManager.default.fileExists(atPath: target.path) {
             await report(.working("Using the image downloaded by the last attempt…"))
-            return target
+            // Earlier builds kept the official archive before checking it.
+            if choice != .lineage || (try? SystemInstallation.archiveDigest(target)) == SystemInstallation.officialSHA256 {
+                return target
+            }
+            InstallLog.note("The kept LineageOS download is damaged; downloading it again")
         }
         work.clear(.download)
         try? FileManager.default.removeItem(at: target)
         let image: URL
-        if let catalog = choice.oneOSImage {
+        if choice == .lineage {
+            image = try await downloadOfficial(to: target, report: report)
+        } else if let catalog = choice.oneOSImage {
             image = try await downloadOneOS(catalog, to: target, report: report)
         } else {
             let address = try sourceURL(for: choice, custom: address)
@@ -280,6 +287,27 @@ nonisolated enum GuestSystemInstaller {
             }
         }
         throw failure
+    }
+
+    /// The official archive, checked before it is kept: a damaged download
+    /// is never marked done, so a retry fetches it again instead of failing
+    /// the integrity check forever. One bad transfer is retried here.
+    private static func downloadOfficial(to target: URL, report: @escaping ProgressReport) async throws -> URL {
+        // The archive, and the system disk extracted from it beside it.
+        try SystemImageImport.requireSpace(
+            UInt64(SystemInstallation.officialBytes) * 2, at: target.deletingLastPathComponent())
+        for attempt in 1...2 {
+            try Task.checkCancellation()
+            let file = try await download(
+                SystemInstallation.officialURL, to: target, label: "Downloading \(GuestSystemChoice.lineage.title)…",
+                expectedBytes: SystemInstallation.officialBytes, report: report)
+            await report(.working("Checking the LineageOS download…"))
+            let digest = try SystemInstallation.archiveDigest(file)
+            if digest == SystemInstallation.officialSHA256 { return file }
+            InstallLog.note("Attempt \(attempt): the download's SHA-256 is \(digest), not the official archive's")
+            try? FileManager.default.removeItem(at: file)
+        }
+        throw SystemInstallation.Problem.checksum
     }
 
     private static func sourceURL(for choice: GuestSystemChoice, custom: String) throws -> URL {
