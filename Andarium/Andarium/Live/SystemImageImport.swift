@@ -108,10 +108,13 @@ nonisolated enum SystemImageImport {
         defer { try? file.close() }
         let reader = try archive.reader(for: image, capacity: 256 * 1024)
         var written: UInt64 = 0
-        while let data = try reader.read(upTo: 256 * 1024) {
+        while try drained({
+            guard let data = try reader.read(upTo: 256 * 1024) else { return false }
             try file.write(contentsOf: data)
             written += UInt64(data.count)
-            progress(Double(written) / Double(image.size), "Unpacking the system image")
+            return true
+        }) {
+            progress(Double(written) / Double(image.size), "Unpacking the ROM ZIP")
         }
         return output
     }
@@ -134,6 +137,13 @@ nonisolated enum SystemImageImport {
         }
         throw SystemInstallation.Problem.invalid(
             "The next step needs \(text(bytes)) of free storage, and Andarium can use \(text(free)) now.")
+    }
+
+    /// Runs one pass of a loop over a file of gigabytes in its own autorelease
+    /// pool. Without it the chunks the pass reads stay alive until the loop
+    /// ends, and the system ends the process long before that.
+    static func drained<T>(_ body: () throws -> T) rethrows -> T {
+        try autoreleasepool(invoking: body)
     }
 
     /// What an install that the process did not live to end left behind: its
@@ -208,14 +218,16 @@ nonisolated enum SystemImageImport {
         var position = skipping
         while position < end {
             try Task.checkCancellation()
-            let count = Int(min(UInt64(8 << 20), end - position))
-            guard let chunk = try input.read(upToCount: count), !chunk.isEmpty else { throw SkinImageError.archive }
-            try filter.write(chunk)
+            try drained {
+                let count = Int(min(UInt64(8 << 20), end - position))
+                guard let chunk = try input.read(upToCount: count), !chunk.isEmpty else { throw SkinImageError.archive }
+                try filter.write(chunk)
+                position += UInt64(chunk.count)
+            }
             if let writeError { throw writeError }
-            position += UInt64(chunk.count)
             progress(Double(position - skipping) / Double(end - skipping), "Unpacking the system image")
         }
-        try filter.finalize()
+        try drained { try filter.finalize() }
         if let writeError { throw writeError }
     }
 
@@ -253,11 +265,13 @@ nonisolated enum SystemImageImport {
                 try output.seek(toOffset: block * blockSize)
                 var left = count * blockSize
                 while left > 0 {
-                    guard let data = try input.read(upToCount: Int(min(left, 8 << 20))), !data.isEmpty else {
-                        throw SystemInstallation.Problem.invalid("The sparse image ends early.")
+                    try drained {
+                        guard let data = try input.read(upToCount: Int(min(left, 8 << 20))), !data.isEmpty else {
+                            throw SystemInstallation.Problem.invalid("The sparse image ends early.")
+                        }
+                        try output.write(contentsOf: data)
+                        left -= UInt64(data.count)
                     }
-                    try output.write(contentsOf: data)
-                    left -= UInt64(data.count)
                 }
             case 0xcac2: // fill
                 guard let value = try input.read(upToCount: 4), value.count == 4 else {
@@ -504,17 +518,21 @@ nonisolated enum SystemImageImport {
         var whole = SHA256()
         var parts = layout.partitions.map { _ in SHA256() }
         var position: UInt64 = 0
-        while let chunk = try handle.read(upToCount: 8 << 20), !chunk.isEmpty {
+        let partitions = layout.partitions
+        while try drained({
+            guard let chunk = try handle.read(upToCount: 8 << 20), !chunk.isEmpty else { return false }
             try Task.checkCancellation()
             whole.update(data: chunk)
             let end = position + UInt64(chunk.count)
-            for (index, partition) in layout.partitions.enumerated() {
+            for (index, partition) in partitions.enumerated() {
                 let from = max(position, partition.start), to = min(end, partition.start + partition.size)
                 if from < to {
                     parts[index].update(data: chunk[chunk.startIndex + Int(from - position) ..< chunk.startIndex + Int(to - position)])
                 }
             }
             position = end
+            return true
+        }) {
             progress(Double(position) / Double(max(layout.size, 1)), "Checking the disk")
         }
         func hex(_ digest: SHA256.Digest) -> String { digest.map { String(format: "%02x", $0) }.joined() }
@@ -562,15 +580,17 @@ nonisolated enum SystemImageImport {
             var left = partition.name == target ? imageBytes : original.size
             while left > 0 {
                 try Task.checkCancellation()
-                guard let data = try input.read(upToCount: Int(min(left, 8 << 20))), !data.isEmpty else {
-                    throw SystemInstallation.Problem.invalid("A system partition ended early.")
+                try drained {
+                    guard let data = try input.read(upToCount: Int(min(left, 8 << 20))), !data.isEmpty else {
+                        throw SystemInstallation.Problem.invalid("A system partition ended early.")
+                    }
+                    try out.write(contentsOf: data)
+                    if consuming, partition.name == target {
+                        release(imageBytes - left, UInt64(data.count), of: replacement)
+                    }
+                    left -= UInt64(data.count)
+                    copied += UInt64(data.count)
                 }
-                try out.write(contentsOf: data)
-                if consuming, partition.name == target {
-                    release(imageBytes - left, UInt64(data.count), of: replacement)
-                }
-                left -= UInt64(data.count)
-                copied += UInt64(data.count)
                 progress(Double(copied) / Double(disk.size), "Writing the system disk")
             }
         }

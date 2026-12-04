@@ -317,10 +317,12 @@ nonisolated enum SystemInstallation {
         defer { try? output.close() }
         let reader = try archive.reader(for: entry, capacity: chunkSize)
         var hash = SHA256()
-        while let bytes = try reader.read(upTo: chunkSize) {
+        while try SystemImageImport.drained({
+            guard let bytes = try reader.read(upTo: chunkSize) else { return false }
             try output.write(contentsOf: bytes)
             hash.update(data: bytes)
-        }
+            return true
+        }) {}
         return hex(hash.finalize())
     }
 
@@ -328,10 +330,12 @@ nonisolated enum SystemInstallation {
         let input = try FileHandle(forReadingFrom: file)
         defer { try? input.close() }
         var digest = SHA256()
-        while let bytes = try input.read(upToCount: chunkSize), !bytes.isEmpty {
+        while try SystemImageImport.drained({
+            guard let bytes = try input.read(upToCount: chunkSize), !bytes.isEmpty else { return false }
             try Task.checkCancellation()
             digest.update(data: bytes)
-        }
+            return true
+        }) {}
         return hex(digest.finalize())
     }
 
@@ -423,6 +427,17 @@ struct SystemSetupView: View {
                             .disabled(choice == .custom && customAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                     if let error { Text(error).foregroundStyle(.red) }
+                }
+                if job == nil, let log = InstallLog.read() {
+                    Section {
+                        NavigationLink {
+                            InstallLogView(text: log)
+                        } label: {
+                            Label("Install log", systemImage: "doc.text.magnifyingglass")
+                        }
+                    } footer: {
+                        Text("Each step of the last install, with the memory and storage it had. Share it when an install fails or Andarium closes during one.")
+                    }
                 }
             }
             .navigationTitle("Choose Android")

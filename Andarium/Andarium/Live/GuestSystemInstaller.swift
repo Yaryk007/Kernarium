@@ -62,6 +62,25 @@ nonisolated enum GuestSystemInstaller {
         _ choice: GuestSystemChoice, address: String, local: URL?, at destination: URL,
         report: @escaping @MainActor @Sendable (GuestSystemInstallProgress) -> Void
     ) async throws {
+        InstallLog.begin(choice.title)
+        InstallLog.note(local.map { "From the file \($0.lastPathComponent)" } ?? "From the network")
+        let shown = report
+        do {
+            try await run(choice, address: address, local: local, at: destination) { update in
+                InstallLog.record(update)
+                shown(update)
+            }
+            InstallLog.finish(nil)
+        } catch {
+            InstallLog.finish(Task.isCancelled ? CancellationError() : error)
+            throw error
+        }
+    }
+
+    private static func run(
+        _ choice: GuestSystemChoice, address: String, local: URL?, at destination: URL,
+        report: @escaping ProgressReport
+    ) async throws {
         if choice == .lineageGApps {
             guard let local else { throw SystemInstallation.Problem.archive }
             await report(.working("Installing LineageOS with GApps…"))
@@ -87,6 +106,7 @@ nonisolated enum GuestSystemInstaller {
             )
         }
 
+        InstallLog.note("Image: \(image.lastPathComponent), \(byteSize(image))")
         if choice == .lineage {
             await report(.working("Installing LineageOS r33…"))
             try SystemInstallation.install(image, choice: choice, at: destination)
@@ -127,7 +147,41 @@ nonisolated enum GuestSystemInstaller {
         }
 
         await report(.working("Preparing the Android system disk…"))
-        try assemble(input, choice: choice, base: layoutBase, destination: destination, work: work)
+        // The steps of the assembly report on the main actor in order, and
+        // into the log a tenth at a time.
+        let steps = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let shower = Task { @MainActor in
+            for await line in steps.stream { report(.working(line)) }
+        }
+        defer {
+            steps.continuation.finish()
+            shower.cancel()
+        }
+        let shown = ShownStep()
+        try assemble(input, choice: choice, base: layoutBase, destination: destination, work: work) { fraction, step in
+            InstallLog.progress(fraction, step)
+            let percent = Int((min(max(fraction, 0), 1) * 100).rounded(.down))
+            guard shown.changes(to: percent, step) else { return }
+            steps.continuation.yield("\(step)… \(percent)%")
+        }
+    }
+
+    /// The step and whole percent the screen shows last, so that it is told
+    /// only of a change. The assembly reports from its one thread.
+    private final class ShownStep: @unchecked Sendable {
+        private var percent = -1
+        private var step = ""
+        func changes(to percent: Int, _ step: String) -> Bool {
+            guard percent != self.percent || step != self.step else { return false }
+            self.percent = percent
+            self.step = step
+            return true
+        }
+    }
+
+    private static func byteSize(_ url: URL) -> String {
+        let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
     }
 
     private static func downloadOneOS(
@@ -208,29 +262,35 @@ nonisolated enum GuestSystemInstaller {
         let input = try FileHandle(forReadingFrom: image)
         defer { try? input.close() }
         var hash = Insecure.MD5()
-        while let data = try input.read(upToCount: 4 << 20), !data.isEmpty {
+        while try SystemImageImport.drained({
+            guard let data = try input.read(upToCount: 4 << 20), !data.isEmpty else { return false }
             try Task.checkCancellation()
             hash.update(data: data)
-        }
+            return true
+        }) {}
         guard hash.finalize().map({ String(format: "%02x", $0) }).joined() == skin.md5 else {
             throw SystemInstallation.Problem.checksum
         }
     }
 
     private static func assemble(
-        _ source: URL, choice: GuestSystemChoice, base: URL, destination: URL, work: URL
+        _ source: URL, choice: GuestSystemChoice, base: URL, destination: URL, work: URL,
+        progress: SystemImageImport.Progress
     ) throws {
         let manager = FileManager.default
         guard !manager.fileExists(atPath: destination.path) else { throw SystemInstallation.Problem.alreadyInstalled }
         let carried = try SystemImageImport.carriedLayout(in: base)
         var input = source
         var kind = try SystemImageImport.kind(of: input)
+        InstallLog.note("The image is \(kind)")
         for round in 0..<3 where [.xz, .gzip, .sparse].contains(kind) {
             let unpacked = work.appendingPathComponent("unpacked-\(round).img")
-            try SystemImageImport.unpack(input, kind: kind, into: unpacked) { _, _ in }
+            InstallLog.note("Unpacking \(kind), round \(round + 1)")
+            try SystemImageImport.unpack(input, kind: kind, into: unpacked, progress: progress)
             if input.deletingLastPathComponent() == work { try manager.removeItem(at: input) }
             input = unpacked
             kind = try SystemImageImport.kind(of: input)
+            InstallLog.note("Unpacked to \(byteSize(input)), now \(kind)")
         }
         let size = UInt64(try input.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
         guard size > 0, size <= SystemInstallation.diskLimit else { throw SystemInstallation.Problem.incompatible }
@@ -256,8 +316,8 @@ nonisolated enum GuestSystemInstaller {
             try SystemImageImport.requireSpace(carried.disk.size - partition.size + copy, at: stage)
             layout = try SystemImageImport.assemble(
                 replacing: target, with: input, consuming: consuming, carried: carried.disk,
-                carriedDisk: base.appendingPathComponent(SystemFolder.systemDisk), into: disk
-            ) { _, _ in }
+                carriedDisk: base.appendingPathComponent(SystemFolder.systemDisk), into: disk, progress: progress
+            )
             if kind == .ext4 { try SystemImageImport.mountExt4(target, disk: disk, layout: layout) }
         case .gptDisk:
             layout = try SystemImageImport.readGPT(input, size: size, alignment: carried.disk.alignment)
@@ -267,7 +327,10 @@ nonisolated enum GuestSystemInstaller {
         default:
             throw SystemInstallation.Problem.invalid("Import an ext4 or EROFS system image, a ROM ZIP, or an Andarium GPT system disk.")
         }
-        let hash = try SystemImageImport.hash(disk, layout: &layout) { _, _ in }
+        InstallLog.note("System disk written")
+        let hash = try SystemImageImport.hash(disk, layout: &layout) { fraction, _ in
+            progress(fraction, "Checking the system disk")
+        }
         var document = carried.document
         document["system_disk"] = SystemImageImport.json(layout, wholeSHA256: hash)
         try JSONSerialization.data(withJSONObject: document, options: [.sortedKeys]).write(to: stage.appendingPathComponent(SystemFolder.layout))
@@ -280,6 +343,7 @@ nonisolated enum GuestSystemInstaller {
         _ = try SystemFolder.release(in: stage)
         try choice.rawValue.write(to: stage.appendingPathComponent(SystemInstallation.selectionFile), atomically: true, encoding: .utf8)
         try Task.checkCancellation()
+        InstallLog.note("Moving the system into place")
         try manager.moveItem(at: stage, to: destination)
     }
 
