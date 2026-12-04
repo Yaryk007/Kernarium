@@ -993,4 +993,7 @@ extension AppEntry {
 
     @MainActor
     func presentSystemSetup(in window: UIWindow, onInstall: @escaping () -> Void) -> Bool { false }
+
+    @MainActor
+    func showLogsWindow(in scene: UIWindowScene) -> UIWindow? { nil }
 }

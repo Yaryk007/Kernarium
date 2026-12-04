@@ -69,6 +69,8 @@ final class AndariumProcess {
 
 final class AndariumSceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    /// The scene's logs window, over `window` (`showLogsWindow`).
+    private var logsWindow: UIWindow?
     /// The process's model, which this scene shows.
     private(set) var model: AppModel?
 
@@ -99,6 +101,7 @@ final class AndariumSceneDelegate: UIResponder, UIWindowSceneDelegate {
             showGuest(in: window, scene: scene)
         }
         window.makeKeyAndVisible()
+        logsWindow = entry.showLogsWindow(in: scene)
     }
 
     private func showGuest(in window: UIWindow, scene: UIWindowScene) {

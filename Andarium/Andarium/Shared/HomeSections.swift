@@ -228,6 +228,8 @@ struct SystemSection: View {
                 SnapshotsRow()
                 RowDivider()
                 BootLogRow()
+                RowDivider()
+                LogsWindowRow()
             }
         }
     }

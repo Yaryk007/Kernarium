@@ -174,3 +174,27 @@ struct BootLogRow: View {
         }
     }
 }
+
+/// Whether the logs window floats over Andarium's screens. On until the
+/// person turns it off on Home.
+enum LogsWindowPreference {
+    static let key = "andarium.logsWindow"
+
+    static var isOn: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+}
+
+/// Home's switch for the logs window.
+struct LogsWindowRow: View {
+    @AppStorage(LogsWindowPreference.key) private var isOn = true
+
+    var body: some View {
+        OptionRow(
+            title: String(localized: "Logs window"), symbol: "text.alignleft",
+            detail: String(localized: "Live boot, app and install logs over every screen")
+        ) {
+            Toggle("Logs window", isOn: $isOn)
+                .labelsHidden()
+                .accessibilityIdentifier("home-logs-window")
+        }
+    }
+}
