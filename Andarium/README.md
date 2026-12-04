@@ -3,7 +3,7 @@
 Andarium runs a locally installed Android guest on the Darwin runtime. On
 first launch, choose the Android system and start its download or import.
 The install package carries the runtime and kernel. The official default is
-LineageOS 24 r33. Experimental OneOS images, MysticGSI skins and custom ext4, EROFS, and ROM ZIP images
+LineageOS 24 r33. Experimental OneOS images and custom ext4, EROFS, and ROM ZIP images
 use the r33 boot and vendor base. Home’s appearance menu switches between
 the build 30 layout and the newer layout, and can reopen the Android chooser
 on the next launch. [Kernarium](../Kernarium/README.md)

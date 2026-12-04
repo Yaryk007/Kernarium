@@ -34,7 +34,31 @@ nonisolated enum GuestSystemChoice: String, CaseIterable, Identifiable, Sendable
     case custom = "Custom image"
 
     var id: String { rawValue }
-    var title: String { self == .lineage ? "LineageOS 24 (r33)" : rawValue }
+    /// The name the picker shows: the system first, then the device the
+    /// build comes from. `rawValue` stays as it is: installs store it.
+    var title: String {
+        switch self {
+        case .lineage: "LineageOS 24 (default)"
+        case .oneOSFindN6: "ColorOS 17 — Find N6"
+        case .oneOSFindX9UIn1105: "ColorOS 17 — Find X9 Ultra (India)"
+        case .oneOSOxygen17Pad: "ColorOS 17 — OnePlus Pad 4"
+        case .oneOSPixelYogi: "Pixel UI — Pixel 11 Fold"
+        case .oneOSPixelKodiak: "Pixel UI — Pixel 11 Pro"
+        case .oneOSPixelKomodo: "Pixel UI — Pixel 9 Pro XL"
+        case .oneOSInfinityx: "Infinity-X 4.1 — Find X9 Ultra"
+        case .oneOSHyperosLhasa: "HyperOS — Xiaomi 18 Fold"
+        case .oneOSHyperosHongkong: "HyperOS 4 — Global"
+        case .oneOSNothingMetroid: "Nothing OS 5.0 — Nothing Phone"
+        case .oneOSNothingAsteroids: "Nothing OS 5.0 — Phone (A series)"
+        case .oneOSOxygen16: "OxygenOS 16 — OnePlus"
+        case .oneOSOriginos7: "OriginOS 7 — vivo"
+        case .oneOSLineage24: "LineageOS 24 — OnePlus 15"
+        case .oneOSOneui95: "One UI 9.5 — Galaxy S26 Ultra"
+        case .oneOSPixelosOnyx: "PixelOS 17 — POCO F7"
+        case .oneOSEvoxGarnet: "Evolution X 17 — Redmi Note 13 Pro"
+        default: rawValue
+        }
+    }
     var skin: MysticSkin? { MysticSkin.catalog.first { $0.name == rawValue } }
 
     struct OneOSImage {
@@ -327,7 +351,13 @@ struct SystemSetupView: View {
     @State private var progress = GuestSystemInstallProgress.working("Preparing…")
     @State private var error: String?
 
-    private var available: [GuestSystemChoice] { [.lineage] + GuestSystemChoice.allCases.filter { $0.oneOSImage != nil } + [.oneUI, .hyperos, .coloros, .custom] }
+    /// LineageOS, the OneOS builds by name, then a custom image. The MysticGSI
+    /// skins are offered no more; one that is installed stays listed.
+    private var available: [GuestSystemChoice] {
+        let oneOS = GuestSystemChoice.allCases.filter { $0.oneOSImage != nil }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        return [.lineage] + oneOS + (choice.skin != nil ? [choice] : []) + [.custom]
+    }
     private var displayedChoice: GuestSystemChoice { choice == .lineageGApps ? .lineage : choice }
     private var alreadyInstalled: Bool {
         SystemInstallation.selection(in: SystemInstallation.directory(for: choice)) == choice
