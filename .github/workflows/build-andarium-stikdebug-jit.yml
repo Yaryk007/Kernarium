@@ -80,14 +80,10 @@ jobs:
         run: |
           dependencies/prepare.sh --validate-manifest-only
           dependencies/prepare.sh --product apple-gpu-vulkan-experiment
-          dependencies/prepare.sh --product ios-storage
-          dependencies/prepare.sh --product ios-compression
           dependencies/prepare.sh --product ios-network
 
       - name: Build iOS dependencies
         run: |
-          dependencies/build-ios-storage.sh
-          dependencies/build-ios-zstd.sh
           dependencies/build-ios-network.sh --platform ios
           dependencies/build-apple-gpu.sh --platform ios --jobs "$(sysctl -n hw.ncpu)"
 
