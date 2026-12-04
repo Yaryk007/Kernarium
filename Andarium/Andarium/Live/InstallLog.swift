@@ -67,6 +67,7 @@ nonisolated enum InstallLog {
     static func record(_ update: GuestSystemInstallProgress) {
         switch update {
         case .working(let label): note(label)
+        case .step: break // the step logs its own tenths (`progress`)
         case .downloading(let label, let received, let total, _):
             if let total, total > 0 {
                 progress(Double(received) / Double(total), label)

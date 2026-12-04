@@ -358,6 +358,10 @@ nonisolated enum SystemImageImport {
         ]
     }
 
+    static func isDigest(_ text: String) -> Bool {
+        text.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil
+    }
+
     static func alignUp(_ value: UInt64, _ alignment: UInt64) -> UInt64 { (value + alignment - 1) / alignment * alignment }
 
     /// What the host's layout parser would refuse (android_layout.cpp), in

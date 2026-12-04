@@ -342,7 +342,10 @@ configures the runtime).
 The app ships without a guest disk. Setup downloads the official LineageOS 24
 guest or imports a compatible guest ZIP from a direct HTTPS link. The importer
 checks the selected family, kernel ABI, layout and disk digest before making
-the image available in local storage. Custom XOS, HyperOS, ColorOS and One UI
+the image available in local storage. An install that fails keeps its finished
+steps (download, base, unpacked image, written and checked disk) until it
+succeeds or the person starts over, and a retry of the same source resumes at
+the step that failed. Custom XOS, HyperOS, ColorOS and One UI
 ports need an arm64 Android 17 release built for Andarium's 4 KiB runtime with
 its release manifest, kernel command line, partition layout and GPT system disk.
 The runtime still checks the release and its disks at boot. Custom releases

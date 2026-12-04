@@ -266,6 +266,7 @@ struct AppEntry {
                     let root = try await MagiskInstaller.install(in: installed) { progress in
                         switch progress {
                         case .working(let label): phase(label)
+                        case .step(let label, let fraction): phase("\(label) \(Int(fraction * 100))%")
                         case .downloading(let label, let received, let total, _):
                             guard let total, total > 0 else { return phase(label) }
                             phase("\(label) \(Int(Double(received) / Double(total) * 100))%")

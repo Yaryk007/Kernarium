@@ -131,6 +131,16 @@ nonisolated enum GuestSystemChoice: String, CaseIterable, Identifiable, Sendable
         }
     }
 
+    /// The `product_family` of the release an install makes: what Home and
+    /// the launch accept (`SystemInfo`), from the storage name.
+    var releaseFamily: String {
+        guard let image = oneOSImage else { return storageName }
+        var name = image.filename.lowercased()
+        for suffix in [".gz", ".xz", ".img"] where name.hasSuffix(suffix) { name.removeLast(suffix.count) }
+        let allowed = Set("abcdefghijklmnopqrstuvwxyz0123456789._-")
+        return "custom-oneos-" + String(name.map { allowed.contains($0) ? $0 : "-" })
+    }
+
     var storageName: String {
         switch self {
         case .lineage: "lineage-r33"
@@ -354,6 +364,8 @@ struct SystemSetupView: View {
     @State private var job: Task<Void, Never>?
     @State private var progress = GuestSystemInstallProgress.working("Preparing…")
     @State private var error: String?
+    /// Bumped when kept install files are removed, so the screen reads them again.
+    @State private var keptRevision = 0
 
     /// LineageOS, the OneOS builds by name, then a custom image. The MysticGSI
     /// skins are offered no more; one that is installed stays listed.
@@ -422,11 +434,16 @@ struct SystemSetupView: View {
                         Text("Choose an Andarium guest ZIP built from LineageOS r28 with GApps included.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+                    } else if resumable, choice != .custom {
+                        Button("Resume install", systemImage: "arrow.clockwise") { start() }
                     } else {
                         Button("Download and install") { start() }
                             .disabled(choice == .custom && customAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                     if let error { Text(error).foregroundStyle(.red) }
+                }
+                if job == nil, !alreadyInstalled {
+                    keptSection
                 }
                 if job == nil, let log = InstallLog.read() {
                     Section {
@@ -464,10 +481,71 @@ struct SystemSetupView: View {
         }
     }
 
+    /// What the last attempt at this system finished; a retry skips it.
+    private var keptWork: InstallWork? {
+        _ = keptRevision
+        let work = InstallWork(for: choice)
+        return work.keptSteps.isEmpty ? nil : work
+    }
+
+    private var resumable: Bool { keptWork != nil }
+
+    @ViewBuilder private var keptSection: some View {
+        let others = { _ = keptRevision; return InstallWork.otherBytes(than: choice) }()
+        if let work = keptWork {
+            Section {
+                Button("Start over", systemImage: "trash", role: .destructive) {
+                    work.discard()
+                    keptRevision += 1
+                }
+            } header: {
+                Text("Kept from the last attempt")
+            } footer: {
+                Text("\(Self.keptWords(work.keptSteps)) (\(byteCount(Int64(clamping: work.bytes)))). Resume goes on from the step that failed. Start over deletes these files.")
+            }
+        }
+        if others > 0 {
+            Section {
+                Button("Delete files kept for other systems", systemImage: "trash", role: .destructive) {
+                    InstallWork.discardOthers(than: choice)
+                    keptRevision += 1
+                }
+            } footer: {
+                Text("Unfinished installs of other systems hold \(byteCount(Int64(clamping: others))).")
+            }
+        }
+    }
+
+    private static func keptWords(_ steps: [InstallWork.Step]) -> String {
+        let words = steps.compactMap { step -> String? in
+            switch step {
+            case .source: nil
+            case .download: "the download"
+            case .base: "the LineageOS base"
+            case .zip: "the extracted system image"
+            case .unpacked: "the unpacked image"
+            case .disk: "the written system disk"
+            case .hashed: "the disk check"
+            }
+        }
+        let joined = ListFormatter.localizedString(byJoining: words)
+        return joined.prefix(1).uppercased() + joined.dropFirst()
+    }
+
     @ViewBuilder private var installProgress: some View {
         switch progress {
         case .working(let label):
             ProgressView(label)
+        case .step(let label, let fraction):
+            ProgressView(value: fraction) {
+                HStack {
+                    Text(label)
+                    Spacer()
+                    Text(fraction, format: .percent.precision(.fractionLength(0)))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
         case .downloading(let label, let received, let total, let speed):
             VStack(alignment: .leading, spacing: 8) {
                 if let total {
@@ -515,6 +593,7 @@ struct SystemSetupView: View {
                 UIApplication.shared.isIdleTimerDisabled = false
                 withExtendedLifetime(folder) {}
                 job = nil
+                keptRevision += 1
             }
             do {
                 try await GuestSystemInstaller.install(selected, address: address, local: local, at: destination) { update in
