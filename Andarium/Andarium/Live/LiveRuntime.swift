@@ -824,7 +824,7 @@ final class LiveRuntime: RuntimeDriver {
         }
         let sink = makeConsoleSink()
         console = sink
-        BootLog.begin()
+        BootLog.begin(sessionRecord: sessionRecord)
         kernarium_runtime_loader_set_console_output_handler { data in
             BootLog.append(data)
             sink.feed(data)

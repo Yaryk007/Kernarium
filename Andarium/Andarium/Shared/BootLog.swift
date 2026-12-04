@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import AndariumCore
 import Foundation
 import SwiftUI
 
@@ -27,8 +28,20 @@ nonisolated enum BootLog {
     }
     private static let state = State()
 
-    /// A run begins: the last run's file becomes the previous one.
-    static func begin() {
+    /// Where the run's session record is, relative to the home folder, which
+    /// moves between installs of the application.
+    private static let recordKey = "andariumBootLogSessionRecord"
+
+    /// A run begins: the last run's file becomes the previous one. The
+    /// runtime's session record of the run (`session_record.hpp`) says how it
+    /// ended even when the process did not live to say it: the log shows it.
+    static func begin(sessionRecord: URL? = nil) {
+        let home = NSHomeDirectory()
+        if let path = sessionRecord?.path, path.hasPrefix(home) {
+            UserDefaults.standard.set(String(path.dropFirst(home.count)), forKey: recordKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: recordKey)
+        }
         state.lock.withLock {
             openLocked(header: "== Andarium run started \(Date().formatted(.iso8601)), \(appVersion())")
         }
@@ -60,10 +73,29 @@ nonisolated enum BootLog {
     /// when the run went on into the current file.
     static func read() -> String? {
         guard let now = try? String(contentsOf: current, encoding: .utf8), !now.isEmpty else { return nil }
-        guard now.hasPrefix(continued), let before = try? String(contentsOf: previous, encoding: .utf8) else {
-            return now
+        var text = now
+        if now.hasPrefix(continued), let before = try? String(contentsOf: previous, encoding: .utf8) {
+            text = before + "\n" + now
         }
-        return before + "\n" + now
+        if let record = sessionRecord() {
+            text += "\n\n== How the run ended: the runtime's session record ==\n" + record + "\n"
+        }
+        return text
+    }
+
+    /// The record of the last run, unless a run that is going on rewrites it.
+    private static func sessionRecord() -> String? {
+        guard state.lock.withLock({ state.handle == nil }),
+              let relative = UserDefaults.standard.string(forKey: recordKey),
+              let data = try? Data(contentsOf: URL(fileURLWithPath: NSHomeDirectory() + relative)) else { return nil }
+        var text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        // The start's own record, beside it: the engine the run used.
+        let start = URL(fileURLWithPath: NSHomeDirectory() + relative).deletingLastPathComponent()
+            .appendingPathComponent(BugReportAttachments.startRecord)
+        if let started = try? String(contentsOf: start, encoding: .utf8) {
+            text += "\n\n== The start's record ==\n" + started.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return text.isEmpty ? nil : text
     }
 
     private static func openLocked(header: String) {
