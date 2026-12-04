@@ -70,9 +70,16 @@ struct HomeHero: View {
     private var engineChip: HeroChip {
         #if !APP_STORE
         if model.jitAvailable {
-            return model.jitOn && model.jitStatus.usable
-                ? HeroChip(symbol: "bolt.fill", text: "JIT", highlighted: true)
-                : HeroChip(symbol: model.jitOn ? "bolt.badge.clock" : "bolt.slash", text: model.jitOn ? "JIT waiting" : "Gadgets")
+            switch model.jitStatus.state {
+            case .active:
+                return HeroChip(symbol: "bolt.fill", text: "JIT", highlighted: true)
+            case .preparing, .waiting:
+                return HeroChip(symbol: "bolt.badge.clock", text: "JIT waiting")
+            case .needsReopen:
+                return HeroChip(symbol: "bolt.badge.clock", text: "JIT: reopen")
+            case .off, .failed, .timedOut:
+                return HeroChip(symbol: "bolt.slash", text: "Gadgets")
+            }
         }
         #endif
         return HeroChip(symbol: "square.stack.3d.up", text: "Gadgets")
