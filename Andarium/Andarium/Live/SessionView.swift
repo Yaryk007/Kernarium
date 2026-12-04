@@ -18,7 +18,7 @@ struct SessionView: View {
             // The text message bar, over Android and above the keyboard.
             .overlay(alignment: .bottom) { TextMessageBarOverlay() }
             .background(alignment: .topLeading) {
-                if UIDevice.current.userInterfaceIdiom == .phone, scenePhase == .active,
+                if scenePhase == .active,
                    model.guestHasKeys, model.spacePause == nil {
                     GuestVolumeKeys { runtime?.press($0) }
                         .frame(width: 1, height: 1)
@@ -63,7 +63,7 @@ struct SessionView: View {
                     if model.session.showStats {
                         StatsOverlay(memoryMiB: model.guest?.memoryMiB ?? Limits.defaultMemoryRangeMiB.lowerBound, recovery: mode == .recovery)
                             .transition(.move(edge: .top).combined(with: .opacity))
-                            .padding(.top, StatsPlacement.top)
+                            .padding(.top, StatsPlacement.capsuleTop(lift: model.hudLift))
                             .allowsHitTesting(false)
                     }
                 }

@@ -12,7 +12,7 @@ import Foundation
 /// connects at once and tries again every second. Once Android has booted, five
 /// attempts in a row that fail end the attempts for that boot, silently: an
 /// older image has no HAL, and a person turned no switch on, so there is nothing
-/// to say. A connection that was made and is lost is tried again the same way.
+/// to say. Once the HAL has connected, keep retrying if it drops during this run.
 /// A device without haptics never connects.
 ///
 /// **The switch.** The person's Haptics switch (`enabled`) governs what the
@@ -57,6 +57,7 @@ public final class HapticsSession: @unchecked Sendable {
     private var stream: HapticsStream?
     private var run: UInt64 = 0
     private var connected = false
+    private var connectedThisRun = false
     private var failedAttempts = 0
     private var gaveUp = false
     /// The score each target plays and when it began, to know whether a tone
@@ -130,6 +131,7 @@ public final class HapticsSession: @unchecked Sendable {
 
     private func beginRun() {
         run &+= 1
+        connectedThisRun = false
         let current = run
         failedAttempts = 0
         let stream = HapticsStream(opener: opener, retryDelay: retryDelay, clock: clock) { [weak self] event in
@@ -176,11 +178,12 @@ public final class HapticsSession: @unchecked Sendable {
     private func handle(_ event: HapticsStream.Event) {
         switch event {
         case .connected:
+            connectedThisRun = true
             connected = true
             failedAttempts = 0
             if foreground { player.prepare() }
         case .attemptFailed:
-            guard booted else { return }
+            guard booted && !connectedThisRun else { return }
             failedAttempts += 1
             if failedAttempts >= Self.attemptsAfterBoot { giveUp() }
         case .lost:

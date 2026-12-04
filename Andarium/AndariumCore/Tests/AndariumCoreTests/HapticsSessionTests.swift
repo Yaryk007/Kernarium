@@ -610,15 +610,15 @@ struct HapticsSessionTests {
         #expect(rig.guest.attempts <= atBoot + 8)
     }
 
-    @Test func aSuccessfulAttemptStartsTheCountOver() throws {
+    @Test func aKnownVibratorReconnectsAfterAnExtendedOutage() throws {
         let rig = rig()
         rig.session.update(available: true, running: true, booted: true, foreground: true)
         #expect(eventually { rig.session.isConnected })
-        // The HAL goes away and comes back after four failures, twice: eight
-        // in all, more than the five that end the attempts, so the first
-        // success started the count over.
+        // The HAL goes away and comes back after more failures than the startup limit, twice:
+        // a slow service restart can no longer disable vibrations for the
+        // rest of the boot.
         for connections in 2...3 {
-            rig.guest.refuse(next: HapticsSession.attemptsAfterBoot - 1)
+            rig.guest.refuse(next: HapticsSession.attemptsAfterBoot + 2)
             rig.guest.dropLatest()
             #expect(eventually { rig.session.isConnected && rig.guest.connections == connections })
             #expect(!rig.session.hasGivenUp)

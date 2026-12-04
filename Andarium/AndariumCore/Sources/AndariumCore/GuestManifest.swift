@@ -31,7 +31,8 @@ public enum GuestManifest {
         let abi = kernel["abi_version"] as? Int
         switch kind {
         case .official(let expected):
-            return isFamily("lineage-24") && !isFamily("lineage-24-gapps") && release == expected && abi == officialABI
+            return isFamily("lineage-24") && !isFamily("lineage-24-gapps") && release == expected
+                && abi == (expected == "20261201-los24-r33" ? otherABI : officialABI)
         case .gapps(let base):
             return isFamily("lineage-24-gapps") && abi == officialABI
                 && root["base_release_id"] as? String == base && release != base

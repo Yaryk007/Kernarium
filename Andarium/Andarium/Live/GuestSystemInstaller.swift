@@ -53,8 +53,8 @@ private nonisolated final class GuestSystemDownload: NSObject, URLSessionDownloa
     }
 }
 
-/// Downloads on request and turns a GSI into a guest with the r28 boot and
-/// vendor partitions. An existing r28 installation can supply those files.
+/// Downloads on request and turns a GSI into a guest with the r33 boot and
+/// vendor partitions. An existing r33 installation can supply those files.
 nonisolated enum GuestSystemInstaller {
     typealias ProgressReport = @MainActor @Sendable (GuestSystemInstallProgress) -> Void
 
@@ -76,6 +76,8 @@ nonisolated enum GuestSystemInstaller {
         let image: URL
         if let local {
             image = local
+        } else if let catalog = choice.oneOSImage {
+            image = try await downloadOneOS(catalog, to: work.appendingPathComponent("download"), report: report)
         } else {
             let address = try sourceURL(for: choice, custom: address)
             image = try await download(
@@ -86,7 +88,7 @@ nonisolated enum GuestSystemInstaller {
         }
 
         if choice == .lineage {
-            await report(.working("Installing LineageOS r28…"))
+            await report(.working("Installing LineageOS r33…"))
             try SystemInstallation.install(image, choice: choice, at: destination)
             return
         }
@@ -115,10 +117,10 @@ nonisolated enum GuestSystemInstaller {
         if SystemInstallation.selection(in: layoutBase) != .lineage {
             let archive = try await download(
                 SystemInstallation.officialURL, to: work.appendingPathComponent("lineage.ipa"),
-                label: "Downloading the LineageOS r28 boot and vendor base…",
+                label: "Downloading the LineageOS r33 boot and vendor base…",
                 expectedBytes: SystemInstallation.officialBytes, report: report
             )
-            await report(.working("Verifying the LineageOS r28 base…"))
+            await report(.working("Verifying the LineageOS r33 base…"))
             layoutBase = work.appendingPathComponent("base", isDirectory: true)
             try SystemInstallation.install(archive, choice: .lineage, at: layoutBase)
             try manager.removeItem(at: archive)
@@ -126,6 +128,29 @@ nonisolated enum GuestSystemInstaller {
 
         await report(.working("Preparing the Android system disk…"))
         try assemble(input, choice: choice, base: layoutBase, destination: destination, work: work)
+    }
+
+    private static func downloadOneOS(
+        _ image: GuestSystemChoice.OneOSImage, to target: URL, report: @escaping ProgressReport
+    ) async throws -> URL {
+        var failure: Error = SystemInstallation.Problem.download
+        for url in image.mirrors {
+            try Task.checkCancellation()
+            do {
+                let file = try await download(url, to: target, label: "Downloading from \(url.host ?? "mirror")…",
+                                              expectedBytes: image.bytes, report: report)
+                await report(.working("Checking the OneOS image…"))
+                guard try SystemInstallation.archiveDigest(file) == image.sha256 else {
+                    throw SystemInstallation.Problem.checksum
+                }
+                return file
+            } catch {
+                try Task.checkCancellation()
+                failure = error
+                if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
+            }
+        }
+        throw failure
     }
 
     private static func sourceURL(for choice: GuestSystemChoice, custom: String) throws -> URL {
@@ -267,7 +292,8 @@ nonisolated enum GuestSystemInstaller {
         manifest.removeValue(forKey: "root")
         manifest.removeValue(forKey: "inventory")
         manifest.removeValue(forKey: "acceptance")
-        if choice.skin != nil { android["major"] = 16 }
+        if let image = choice.oneOSImage { android["major"] = image.androidMajor }
+        else if choice.skin != nil { android["major"] = 16 }
         android["fingerprint"] = "andarium/\(choice.storageName)/\(release)"
         android["build_number"] = 1
         android["security_patch"] = ""

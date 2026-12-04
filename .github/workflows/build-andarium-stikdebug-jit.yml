@@ -68,8 +68,8 @@ jobs:
 
       - name: Fetch accepted Android kernel
         env:
-          KERNEL_URL: ${{ inputs.kernel_artifact_url || 'https://github.com/imxieyi/Kernarium/releases/download/andarium-1.1/android-6.18-arm64-4k-20261119-6.18.60-ca1.tar.gz' }}
-          KERNEL_SHA256: ${{ inputs.kernel_artifact_sha256 || '128d0948d6989e7d1cd03edc5f1c1218d0dd2fac99c7bb960897c64019e38196' }}
+          KERNEL_URL: ${{ inputs.kernel_artifact_url || 'https://github.com/imxieyi/Kernarium/releases/download/andarium-1.2/android-6.18-arm64-4k-order3-fix-d1.tar.gz' }}
+          KERNEL_SHA256: ${{ inputs.kernel_artifact_sha256 || '4c193d43493822c6d263e8d5683bb1783b3ae761a9d0660d35c55117f67dd8a4' }}
         run: |
           mkdir -p .build/kernel/artifacts
           curl --fail --location --retry 3 "$KERNEL_URL" --output "$RUNNER_TEMP/andarium-kernel.tar"

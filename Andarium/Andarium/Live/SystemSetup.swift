@@ -14,21 +14,109 @@ nonisolated enum GuestSystemChoice: String, CaseIterable, Identifiable, Sendable
     case hyperos = "HyperOS"
     case coloros = "ColorOS"
     case oneUI = "One UI"
+    case oneOSFindN6 = "OneOS · ColorOS 17, Find N6 global build"
+    case oneOSFindX9UIn1105 = "OneOS · ColorOS 17, Find X9 Ultra IN build (November update)"
+    case oneOSPixelYogi = "OneOS · Pixel 11 Fold, yogi build"
+    case oneOSPixelKodiak = "OneOS · Pixel 11 Pro, kodiak build"
+    case oneOSPixelKomodo = "OneOS · Pixel 9 Pro XL, komodo build"
+    case oneOSInfinityx = "OneOS · Infinity-X 4.1, Find X9 Ultra build"
+    case oneOSHyperosLhasa = "OneOS · HyperOS, Xiaomi 18 Fold build"
+    case oneOSHyperosHongkong = "OneOS · HyperOS 4 Global"
+    case oneOSNothingMetroid = "OneOS · Nothing OS 5.0, Metroid build"
+    case oneOSNothingAsteroids = "OneOS · Nothing OS 5.0, A series build"
+    case oneOSOxygen16 = "OneOS · OxygenOS 16, OnePlus CPH2745 build"
+    case oneOSOxygen17Pad = "OneOS · ColorOS 17, OnePlus Pad 4 build"
+    case oneOSOriginos7 = "OneOS · OriginOS 7, vivo PD2609MA build"
+    case oneOSLineage24 = "OneOS · LineageOS 24, OnePlus 15 build"
+    case oneOSOneui95 = "OneOS · One UI 9.5, Galaxy S26 Ultra build"
+    case oneOSPixelosOnyx = "OneOS · PixelOS 17, POCO F7 build"
+    case oneOSEvoxGarnet = "OneOS · Evolution X 17, Redmi Note 13 Pro build"
     case custom = "Custom image"
 
     var id: String { rawValue }
-    var title: String { self == .lineage ? "LineageOS 24 (r28)" : rawValue }
+    var title: String { self == .lineage ? "LineageOS 24 (r33)" : rawValue }
     var skin: MysticSkin? { MysticSkin.catalog.first { $0.name == rawValue } }
+
+    struct OneOSImage {
+        let filename: String
+        let bytes: Int64
+        let sha256: String
+        let androidMajor: Int
+
+        var mirrors: [URL] {
+            ["https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/",
+             "https://downloads.sourceforge.net/project/oneos-mirror/images/"].map { URL(string: $0)!.appendingPathComponent(filename) }
+        }
+    }
+
+    // Image identities published in the OneOS v0.5.58 catalog.
+    var oneOSImage: OneOSImage? {
+        switch self {
+        case .oneOSFindN6:
+            OneOSImage(filename: "OneOS_ColorOS17_FindN6_Global.img.gz", bytes: 7_213_271_568,
+                       sha256: "b3061160ab3fdb37cd491e94c05e41238898320c1a5efb016debabc20991f3ee", androidMajor: 17)
+        case .oneOSFindX9UIn1105:
+            OneOSImage(filename: "OneOS_ColorOS17_FindX9Ultra_IN_1105.img.gz", bytes: 7_102_560_387,
+                       sha256: "43eeb00bcb7105c406d5fe299259fb8e84568c6631e6c8d763bb3ff23b1d0d20", androidMajor: 17)
+        case .oneOSPixelYogi:
+            OneOSImage(filename: "OneOS_Pixel11Fold_Full_ZFold8.img.gz", bytes: 3_288_346_862,
+                       sha256: "8fbe950c47629c439af0807fc6bbb2afa29308c65c215849bcfa7a01f6b9290d", androidMajor: 17)
+        case .oneOSPixelKodiak:
+            OneOSImage(filename: "OneOS_Pixel11Pro_Full_S26U.img.gz", bytes: 3_266_985_222,
+                       sha256: "ee9b6005a086627220841618ea2edaa278c4e153460f7f947fc7fc9dea8d727c", androidMajor: 17)
+        case .oneOSPixelKomodo:
+            OneOSImage(filename: "OneOS_Pixel9ProXL_Full_S25U.img.gz", bytes: 2_925_465_896,
+                       sha256: "b49a3f8e8825241083d564c6e49118e59049f5bc887443e19411909e6d770266", androidMajor: 17)
+        case .oneOSInfinityx:
+            OneOSImage(filename: "OneOS_InfinityX_FindX9Ultra.img.gz", bytes: 3_321_412_981,
+                       sha256: "608bb8602dcc0c85fc80127a2f9713a695508438b8c2d31eef3df25d23109bb5", androidMajor: 17)
+        case .oneOSHyperosLhasa:
+            OneOSImage(filename: "OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz", bytes: 4_666_011_150,
+                       sha256: "745e43c2d116c4277af06b65c5d8fbaefec11731dcc23f0c067631fce04554a3", androidMajor: 17)
+        case .oneOSHyperosHongkong:
+            OneOSImage(filename: "OneOS_HyperOS4_Global.img.gz", bytes: 5_626_496_228,
+                       sha256: "c9dbf413b8d4cd14387b2cac68b6d5a62a160c920f7b63dc55f07216828258b7", androidMajor: 17)
+        case .oneOSNothingMetroid:
+            OneOSImage(filename: "OneOS_NothingOS5_Metroid.img.gz", bytes: 3_276_156_748,
+                       sha256: "3026923ea476e998fd1ae828f441937106ffbe8fbaf613a316bce444998997bd", androidMajor: 17)
+        case .oneOSNothingAsteroids:
+            OneOSImage(filename: "OneOS_NothingOS5_ASeries.img.gz", bytes: 3_065_595_491,
+                       sha256: "c64cddcff3c56c21a26c6fdb7350fddaa32b1a9c8b4edebdb713b20f52dce9fe", androidMajor: 17)
+        case .oneOSOxygen16:
+            OneOSImage(filename: "OneOS_OxygenOS16_CPH2745.img.gz", bytes: 6_169_117_525,
+                       sha256: "21e9b1fe37adb0ce4820610f017cdcce6373457c435aa242262b2e4ed214c5f0", androidMajor: 16)
+        case .oneOSOxygen17Pad:
+            OneOSImage(filename: "OneOS_OxygenOS17_Pad4.img.gz", bytes: 5_823_156_363,
+                       sha256: "015852af3c161867f764b47a18008de1d581681e300fac8f358a4e4ed8717183", androidMajor: 17)
+        case .oneOSOriginos7:
+            OneOSImage(filename: "OneOS_OriginOS7_PD2609MA.img.gz", bytes: 8_548_707_904,
+                       sha256: "f55cf849b1c0510d633595bc7d74946c650da628d110a370684e390c8fdb61ad", androidMajor: 17)
+        case .oneOSLineage24:
+            OneOSImage(filename: "OneOS_LineageOS24_OnePlus15.img.gz", bytes: 1_076_352_597,
+                       sha256: "20fdf29d8dae4579b28608b7d94b6355cc720964994a4c130d34bb6568354c33", androidMajor: 17)
+        case .oneOSOneui95:
+            OneOSImage(filename: "OneOS_OneUI9.5b2_S26Ultra.img.gz", bytes: 7_922_328_828,
+                       sha256: "5685da06cd728a086d6c9e663d06bc7e567d8a5d6b9410b08f556610773f46bb", androidMajor: 17)
+        case .oneOSPixelosOnyx:
+            OneOSImage(filename: "OneOS_PixelOS17_POCOF7.img.gz", bytes: 2_556_059_879,
+                       sha256: "4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca", androidMajor: 17)
+        case .oneOSEvoxGarnet:
+            OneOSImage(filename: "OneOS_EvolutionX17_RedmiNote13Pro.img.gz", bytes: 3_224_316_422,
+                       sha256: "1eb2c32d932f4c0fbbee8624dcb02251aaa689a5e32c924eadea0d17a2beeb9f", androidMajor: 17)
+        default: nil
+        }
+    }
 
     var storageName: String {
         switch self {
-        case .lineage: "lineage"
+        case .lineage: "lineage-r33"
         case .lineageGApps: "lineage-gapps"
         case .xos: "xos"
         case .hyperos: "hyperos"
         case .coloros: "coloros"
         case .oneUI: "one-ui"
         case .custom: "custom"
+        default: "oneos-" + (oneOSImage?.filename ?? rawValue)
         }
     }
 }
@@ -39,10 +127,10 @@ nonisolated enum SystemInstallation {
     private static let metadataLimit = 1024 * 1024
     private static let chunkSize = 256 * 1024
     static let selectionFile = "selected-os"
-    static let officialURL = URL(string: "https://github.com/imxieyi/Kernarium/releases/download/1.0b15-release/Andarium-1.0-15.ipa")!
-    static let officialBytes: Int64 = 1_061_900_449
-    private static let officialRelease = "20261115-los24-r28"
-    private static let officialSHA256 = "88327002e554190a6e4e084265bc69a1e097d52352824e5808eb28042b341ddc"
+    static let officialURL = URL(string: "https://github.com/imxieyi/Kernarium/releases/download/andarium-1.2/Andarium-1.2-19.ipa")!
+    static let officialBytes: Int64 = 1_269_242_800
+    private static let officialRelease = "20261201-los24-r33"
+    private static let officialSHA256 = "c15d8135aad2e93c397937fca03adb19c67a17e72ffbc9d1d44f7c1d3a0a43d7"
     private static let selectedKey = "andariumSelectedInstalledAndroid"
     static let showPickerKey = "andariumChooseAndroidNextLaunch"
 
@@ -63,6 +151,10 @@ nonisolated enum SystemInstallation {
            let choice = GuestSystemChoice(rawValue: value) {
             let folder = directory(for: choice)
             if selection(in: folder) == choice { return folder }
+            if choice == .lineage {
+                let previous = folder.deletingLastPathComponent().appendingPathComponent("lineage")
+                if selection(in: previous) == choice { return previous }
+            }
         }
         let legacy = URL.libraryDirectory.appendingPathComponent("InstalledAndroid", isDirectory: true)
         return selection(in: legacy) == nil ? nil : legacy
@@ -122,7 +214,7 @@ nonisolated enum SystemInstallation {
         let manifest = try release.data(of: entry, limit: metadataLimit)
         let kind: GuestManifest.Kind = switch choice {
         case .lineage: .official(release: officialRelease)
-        case .lineageGApps: .gapps(base: officialRelease)
+        case .lineageGApps: .gapps(base: "20261115-los24-r28")
         case .custom: .other(family: nil)
         default: .other(family: choice.storageName)
         }
@@ -235,7 +327,7 @@ struct SystemSetupView: View {
     @State private var progress = GuestSystemInstallProgress.working("Preparing…")
     @State private var error: String?
 
-    private var available: [GuestSystemChoice] { [.lineage, .oneUI, .hyperos, .coloros, .custom] }
+    private var available: [GuestSystemChoice] { [.lineage] + GuestSystemChoice.allCases.filter { $0.oneOSImage != nil } + [.oneUI, .hyperos, .coloros, .custom] }
     private var displayedChoice: GuestSystemChoice { choice == .lineageGApps ? .lineage : choice }
     private var alreadyInstalled: Bool {
         SystemInstallation.selection(in: SystemInstallation.directory(for: choice)) == choice
@@ -251,9 +343,11 @@ struct SystemSetupView: View {
                     .disabled(job != nil)
                 } footer: {
                     if displayedChoice == .lineage {
-                        Text("Downloads the official LineageOS 24 r28 guest on request. About 1.06 GB.")
+                        Text("Downloads the official LineageOS 24 r33 guest on request. About 1.27 GB.")
+                    } else if let image = choice.oneOSImage {
+                        Text("Experimental OneOS guest. Downloads \(byteCount(image.bytes)) and uses Andarium’s stock boot and vendor partitions.")
                     } else if let skin = choice.skin {
-                        Text("Downloads the \(skin.name) image from MysticGSI and uses LineageOS r28 for the guest’s boot and vendor partitions.")
+                        Text("Downloads the \(skin.name) image from MysticGSI and uses LineageOS r33 for the guest’s boot and vendor partitions.")
                     } else {
                         Text("Choose a local system image or ROM ZIP, or enter a direct HTTPS download URL.")
                     }

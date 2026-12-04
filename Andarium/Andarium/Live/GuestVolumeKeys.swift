@@ -38,6 +38,7 @@ struct GuestVolumeKeys: UIViewRepresentable {
             detach()
             guard window != nil else { return }
             let audio = AVAudioSession.sharedInstance()
+            try? audio.setActive(true)
             routeIDs = audio.currentRoute.outputs.map(\.uid)
             let observedSession = self.observedSession
             observation = audio.observe(\.outputVolume, options: [.old, .new]) { [weak self] _, change in
@@ -46,7 +47,8 @@ struct GuestVolumeKeys: UIViewRepresentable {
                     guard let self, self.observedSession == observedSession,
                           window?.windowScene?.activationState == .foregroundActive else { return }
                     let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.uid)
-                    guard outputs == routeIDs else { routeIDs = outputs; return }
+                    guard routeIDs.isEmpty || outputs == routeIDs else { routeIDs = outputs; return }
+                    routeIDs = outputs
                     send?(new > old ? .volumeUp : .volumeDown)
                 }
             }
