@@ -141,26 +141,11 @@ nonisolated enum InstallLog {
     }
 }
 
-/// The last install's log, as setup shows it, with a way to share the file.
+/// The last install's log, as setup shows it, with a way to share it.
 struct InstallLogView: View {
     let text: String
 
     var body: some View {
-        ScrollView([.vertical, .horizontal]) {
-            Text(verbatim: text)
-                .font(.caption.monospaced())
-                .textSelection(.enabled)
-                .padding()
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .navigationTitle("Install log")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                ShareLink(item: text, subject: Text(verbatim: "Andarium install log")) {
-                    Label("Share", systemImage: "square.and.arrow.up")
-                }
-            }
-        }
+        LogTextView(title: String(localized: "Install log"), text: text)
     }
 }

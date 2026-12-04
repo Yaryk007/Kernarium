@@ -226,6 +226,8 @@ struct SystemSection: View {
                 StorageRow(guest: guest, stops: model.capacityStopsGiB, resize: { model.sheet = .resize })
                 RowDivider()
                 SnapshotsRow()
+                RowDivider()
+                BootLogRow()
             }
         }
     }
@@ -250,11 +252,12 @@ struct SystemRowButton {
     static let edit = String(localized: "Edit")
     static let resize = String(localized: "Resize")
     static let manage = SnapshotWords.manage
+    static let view = String(localized: "View")
 
     /// Every title a button of the section has: each button is as wide as the
     /// widest of them, at any text size, so the buttons of the rows share one
     /// width and one edge in every language.
-    static let allTitles = [edit, resize, manage]
+    static let allTitles = [edit, resize, manage, view]
 }
 
 extension VerticalAlignment {

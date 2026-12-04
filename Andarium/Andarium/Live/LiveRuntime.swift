@@ -824,7 +824,11 @@ final class LiveRuntime: RuntimeDriver {
         }
         let sink = makeConsoleSink()
         console = sink
-        kernarium_runtime_loader_set_console_output_handler { data in sink.feed(data) }
+        BootLog.begin()
+        kernarium_runtime_loader_set_console_output_handler { data in
+            BootLog.append(data)
+            sink.feed(data)
+        }
         // A Microphone setting the person turned on earlier follows the
         // guest while iOS still allows it; otherwise the guest hears nothing.
         model?.microphone?.guestStarting()
@@ -1568,6 +1572,7 @@ final class LiveRuntime: RuntimeDriver {
 
     func guestRestarted(_ event: GuestRestartEvent) {
         print("Andarium: \(event)")
+        BootLog.note("Restart event: \(event)")
         // The old guest is gone as the restart begins, and the replacement
         // registers before its console answers: work queued for the old one
         // starts on neither.
@@ -1649,6 +1654,7 @@ final class LiveRuntime: RuntimeDriver {
         kernarium_runtime_loader_set_restart_handler(nil)
         kernarium_runtime_loader_set_console_output_handler(nil)
         console = nil
+        BootLog.end()
         background.guestEnded()
         pause.guestDidEnd()
         endMedia()
