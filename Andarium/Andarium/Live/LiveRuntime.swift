@@ -912,10 +912,13 @@ final class LiveRuntime: RuntimeDriver {
         // Root: the release's Magisk ramdisk for every normal boot of this run;
         // the model decided it before the start and wrote it with the guest.
         let rootBoot = run.mode == .normal && run.guest.root.startRooted && rootRelease != nil
-        // What LineageOS says it runs on; the recovery and root ramdisks keep
-        // the image's own values.
+        // No property values go into the ramdisk: the runtime carries them with
+        // `/force_debuggable`, which makes first-stage init load
+        // `userdebug_plat_sepolicy.cil` from the ramdisk. The release has none,
+        // so SELinux fails to load and the guest restarts forever. The phone's
+        // name still reaches Android through its settings (`applyPhoneSettings`).
         let notchSpace = model?.usesNotchSpace == true
-        let properties = model?.phoneHardware?.properties(notchSpace: notchSpace)
+        let properties: String? = nil
         runNotchSpace = notchSpace
         // The person's safe start: the run's first boot asks Android for safe mode,
         // and the runtime adds the argument to that boot alone.
