@@ -61,6 +61,9 @@ private nonisolated final class GuestSystemDownload: NSObject, URLSessionDownloa
 /// Downloads on request and turns a GSI into a guest with the r33 boot and
 /// vendor partitions. An existing r33 installation can supply those files.
 nonisolated enum GuestSystemInstaller {
+    // The instance updater requires a newer build number when boot-disk contents change.
+    private static let imageBuildNumber = 2
+
     typealias ProgressReport = @MainActor @Sendable (GuestSystemInstallProgress) -> Void
 
     @concurrent static func install(
@@ -95,7 +98,7 @@ nonisolated enum GuestSystemInstaller {
         let manager = FileManager.default
         let work = InstallWork(for: choice)
         try work.prepare(source: try sourceIdentity(choice, address: address, local: local))
-        if work.done(.disk), work.value(.disk) != "2" {
+        if work.done(.disk), work.value(.disk) != String(imageBuildNumber) {
             work.clear(.disk)
             work.clear(.hashed)
             if manager.fileExists(atPath: work.file("stage").path) { try manager.removeItem(at: work.file("stage")) }
@@ -451,7 +454,7 @@ nonisolated enum GuestSystemInstaller {
                 throw SystemInstallation.Problem.invalid("Import an ext4 or EROFS system image, a ROM ZIP, or an Andarium GPT system disk.")
             }
             try writeLayout(layout, hash: "")
-            try work.mark(.disk, "2")
+            try work.mark(.disk, String(imageBuildNumber))
             InstallLog.note("System disk written")
         }
 
@@ -554,11 +557,13 @@ nonisolated enum GuestSystemInstaller {
         manifest.removeValue(forKey: "root")
         manifest.removeValue(forKey: "inventory")
         manifest.removeValue(forKey: "acceptance")
-        if choice.oneOSImage != nil || choice.skin != nil { android.removeValue(forKey: "boot_options") }
+        if choice.oneOSImage != nil || choice.skin != nil {
+            for field in ["boot_options", "display_edges", "media_bridge"] { android.removeValue(forKey: field) }
+        }
         if let image = choice.oneOSImage { android["major"] = image.androidMajor }
         else if choice.skin != nil { android["major"] = 16 }
         android["fingerprint"] = "andarium/\(family)/\(release)"
-        android["build_number"] = 1
+        android["build_number"] = imageBuildNumber
         android["security_patch"] = ""
         android.removeValue(forKey: "build_id")
         manifest["android"] = android
