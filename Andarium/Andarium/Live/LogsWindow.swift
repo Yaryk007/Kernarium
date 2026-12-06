@@ -108,7 +108,7 @@ enum LogsWindowSource: String, CaseIterable, Identifiable {
         switch self {
         case .boot: previousRun ? [BootLog.previous] : [BootLog.current]
         case .app: previousRun ? [AppConsoleLog.previous] : [AppConsoleLog.current]
-        case .install: [InstallLog.url]
+        case .install: previousRun ? [InstallLog.previous] : [InstallLog.url]
         }
     }
 
@@ -346,11 +346,9 @@ struct LogsPanel: View {
             .padding(8)
             LogTextArea(text: state.text, follow: state.follow)
             HStack(spacing: 14) {
-                if state.source != .install {
-                    Toggle("Last run", isOn: $state.previousRun)
-                        .toggleStyle(.button)
-                        .onChange(of: state.previousRun) { state.refresh() }
-                }
+                Toggle("Last run", isOn: $state.previousRun)
+                    .toggleStyle(.button)
+                    .onChange(of: state.previousRun) { state.refresh() }
                 Toggle("Follow", isOn: $state.follow).toggleStyle(.button)
                 Spacer()
                 Button(state.copied ? "Copied" : "Copy all", systemImage: "doc.on.doc") {
@@ -373,7 +371,7 @@ struct LogsPanel: View {
     /// Copy takes the whole file, not only the part shown.
     private func fullText() -> String {
         if state.source == .boot, !state.previousRun, let whole = BootLog.read() { return whole }
-        if state.source == .install, let whole = InstallLog.read() { return whole }
+        if state.source == .install, !state.previousRun, let whole = InstallLog.read() { return whole }
         let text = state.source.files(previousRun: state.previousRun)
             .compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
         return text.isEmpty ? state.text : LogTail.clean(text)

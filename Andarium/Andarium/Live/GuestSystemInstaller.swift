@@ -36,7 +36,10 @@ private nonisolated final class GuestSystemDownload: NSObject, URLSessionDownloa
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo file: URL) {
         do {
-            guard let http = downloadTask.response as? HTTPURLResponse, http.statusCode == 200,
+            if let http = downloadTask.response as? HTTPURLResponse, http.statusCode != 200 {
+                throw SystemInstallation.Problem.invalid("Download from \(http.url?.host ?? "mirror") returned HTTP \(http.statusCode).")
+            }
+            guard let http = downloadTask.response as? HTTPURLResponse,
                   let final = http.url, SystemInstallation.isHTTPS(final),
                   let actual = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
                   actual > 0, actual <= SystemInstallation.diskLimit,
@@ -92,6 +95,11 @@ nonisolated enum GuestSystemInstaller {
         let manager = FileManager.default
         let work = InstallWork(for: choice)
         try work.prepare(source: try sourceIdentity(choice, address: address, local: local))
+        if work.done(.disk), work.value(.disk) != "2" {
+            work.clear(.disk)
+            work.clear(.hashed)
+            if manager.fileExists(atPath: work.file("stage").path) { try manager.removeItem(at: work.file("stage")) }
+        }
         let kept = work.keptSteps
         if !kept.isEmpty {
             InstallLog.note("Kept from the last attempt: \(kept.map(\.rawValue).joined(separator: ", "))")
@@ -282,6 +290,7 @@ nonisolated enum GuestSystemInstaller {
                 return file
             } catch {
                 try Task.checkCancellation()
+                InstallLog.note("Download from \(url.host ?? "mirror") failed: \(error.localizedDescription)")
                 failure = error
                 if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
             }
@@ -323,15 +332,18 @@ nonisolated enum GuestSystemInstaller {
             try SystemImageImport.requireSpace(UInt64(expectedBytes), at: target.deletingLastPathComponent())
         }
         await report(.downloading(label, received: 0, total: expectedBytes, bytesPerSecond: nil))
-        // What has a known size has a pinned digest too, which its caller checks.
-        if let expectedBytes {
+        // A single system-managed download streams large signed CDN transfers to disk.
+        // SourceForge can use several independent mirrors for the same pinned file.
+        if let expectedBytes, url.host == "downloads.sourceforge.net" {
             do {
                 try await SegmentedDownload.run(url, to: target, bytes: expectedBytes) { received, speed in
                     await report(.downloading(label, received: received, total: expectedBytes, bytesPerSecond: speed))
                 }
                 try Task.checkCancellation()
                 return target
-            } catch SegmentedDownload.Problem.rangesUnsupported {
+            } catch is SegmentedDownload.Problem {
+                try Task.checkCancellation()
+                InstallLog.note("Retrying from \(url.host ?? "mirror") with a single connection")
                 try FileManager.default.removeItem(at: target)
             }
         }
@@ -381,7 +393,11 @@ nonisolated enum GuestSystemInstaller {
         progress: SystemImageImport.Progress
     ) throws {
         let manager = FileManager.default
-        guard !manager.fileExists(atPath: destination.path) else { throw SystemInstallation.Problem.alreadyInstalled }
+        let replacingSkin = (choice.oneOSImage != nil || choice.skin != nil)
+            && SystemInstallation.selection(in: destination) == choice
+        guard replacingSkin || !manager.fileExists(atPath: destination.path) else {
+            throw SystemInstallation.Problem.alreadyInstalled
+        }
         let carried = try SystemImageImport.carriedLayout(in: base)
         let stage = work.file("stage")
         let disk = stageDisk(work)
@@ -435,7 +451,7 @@ nonisolated enum GuestSystemInstaller {
                 throw SystemInstallation.Problem.invalid("Import an ext4 or EROFS system image, a ROM ZIP, or an Andarium GPT system disk.")
             }
             try writeLayout(layout, hash: "")
-            try work.mark(.disk)
+            try work.mark(.disk, "2")
             InstallLog.note("System disk written")
         }
 
@@ -464,7 +480,12 @@ nonisolated enum GuestSystemInstaller {
         try choice.rawValue.write(to: stage.appendingPathComponent(SystemInstallation.selectionFile), atomically: true, encoding: .utf8)
         try Task.checkCancellation()
         InstallLog.note("Moving the system into place")
-        try manager.moveItem(at: stage, to: destination)
+        try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if replacingSkin {
+            _ = try manager.replaceItemAt(destination, withItemAt: stage)
+        } else {
+            try manager.moveItem(at: stage, to: destination)
+        }
     }
 
     /// The raw image the disk is written from, with the name of the file it
@@ -533,6 +554,7 @@ nonisolated enum GuestSystemInstaller {
         manifest.removeValue(forKey: "root")
         manifest.removeValue(forKey: "inventory")
         manifest.removeValue(forKey: "acceptance")
+        if choice.oneOSImage != nil || choice.skin != nil { android.removeValue(forKey: "boot_options") }
         if let image = choice.oneOSImage { android["major"] = image.androidMajor }
         else if choice.skin != nil { android["major"] = 16 }
         android["fingerprint"] = "andarium/\(family)/\(release)"

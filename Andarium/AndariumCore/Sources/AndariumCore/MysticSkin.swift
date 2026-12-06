@@ -36,7 +36,7 @@ public enum SkinImageError: LocalizedError {
 
 /// Locate only the system mount in the carried, uncompressed newc boot ramdisk.
 /// Padding "ext4" to five bytes preserves the boot header and CPIO entry offsets.
-public func ext4MountOffset(for partition: String, in ramdisk: Data) throws -> Int {
+public func ext4MountOffset(for partition: String, in ramdisk: Data, lineStart: Bool = false) throws -> Int {
     guard ["system", "system_ext", "vendor", "odm", "product"].contains(partition), ramdisk.startIndex == 0 else { throw SkinImageError.ramdisk }
     func field(_ start: Int) throws -> Int {
         guard let number = Int(String(decoding: ramdisk[start..<start+8], as: UTF8.self), radix: 16),
@@ -56,7 +56,7 @@ public func ext4MountOffset(for partition: String, in ramdisk: Data) throws -> I
             let line = mount + Data("erofs ro wait,first_stage_mount\n".utf8)
             guard let match = ramdisk.range(of: line, in: contents..<contents+size),
                   match.lowerBound == contents || ramdisk[match.lowerBound-1] == 10 else { throw SkinImageError.ramdisk }
-            return match.lowerBound + mount.count
+            return lineStart ? match.lowerBound : match.lowerBound + mount.count
         }
         if path == "TRAILER!!!" { break }
         pos = (contents + size + 3) & ~3

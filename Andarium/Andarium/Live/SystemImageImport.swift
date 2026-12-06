@@ -189,6 +189,15 @@ nonisolated enum SystemImageImport {
         let start = boot.start + 4096
         try file.seek(toOffset: start)
         guard let ramdisk = try file.read(upToCount: size), ramdisk.count == size else { throw SkinImageError.ramdisk }
+        if name == "system", let system = layout.partitions.first(where: { $0.name == name }) {
+            let embedded = try embeddedAndroidPartitions(in: file, start: system.start, length: system.imageBytes)
+            for partition in embedded {
+                let line = try ext4MountOffset(for: partition, in: ramdisk, lineStart: true)
+                try file.seek(toOffset: start + UInt64(line))
+                try file.write(contentsOf: Data([0x23])) // Comment out the stock mount in place.
+                InstallLog.note("Using the image's embedded /\(partition)")
+            }
+        }
         let offset = try ext4MountOffset(for: name, in: ramdisk)
         try file.seek(toOffset: start + UInt64(offset))
         try file.write(contentsOf: Data("ext4 ".utf8))
@@ -212,7 +221,7 @@ nonisolated enum SystemImageImport {
         let filter = try OutputFilter(.decompress, using: algorithm) { data in
             guard let data, writeError == nil else { return }
             written += UInt64(data.count)
-            guard written <= 16 * 1024 * 1024 * 1024 else { writeError = SkinImageError.archive; return }
+            guard written <= SystemInstallation.diskLimit else { writeError = SkinImageError.archive; return }
             do { try output.write(contentsOf: data) } catch { writeError = error }
         }
         var position = skipping
@@ -243,7 +252,8 @@ nonisolated enum SystemImageImport {
         }
         let headerSize = UInt64(u16(header, 8)), chunkHeaderSize = Int(u16(header, 10))
         let blockSize = UInt64(u32(header, 12)), blocks = UInt64(u32(header, 16)), chunks = u32(header, 20)
-        guard headerSize >= 28, chunkHeaderSize >= 12, blockSize > 0, blockSize % 4 == 0 else {
+        guard headerSize >= 28, chunkHeaderSize >= 12, blockSize > 0, blockSize % 4 == 0,
+              blocks > 0, blocks <= SystemInstallation.diskLimit / blockSize else {
             throw SystemInstallation.Problem.invalid("The sparse image has a header this version does not read.")
         }
         try input.seek(toOffset: headerSize)
@@ -258,10 +268,13 @@ nonisolated enum SystemImageImport {
             guard let chunk = try input.read(upToCount: chunkHeaderSize), chunk.count == chunkHeaderSize else {
                 throw SystemInstallation.Problem.invalid("The sparse image ends early.")
             }
-            let type = u16(chunk, 0), count = UInt64(u32(chunk, 4)), bytes = UInt64(u32(chunk, 8)) - UInt64(chunkHeaderSize)
+            let type = u16(chunk, 0), count = UInt64(u32(chunk, 4)), total = UInt64(u32(chunk, 8))
+            guard total >= UInt64(chunkHeaderSize) else { throw SkinImageError.archive }
+            let bytes = total - UInt64(chunkHeaderSize)
             guard block + count <= blocks else { throw SystemInstallation.Problem.invalid("The sparse image is damaged.") }
             switch type {
             case 0xcac1: // raw
+                guard bytes == count * blockSize else { throw SkinImageError.archive }
                 try output.seek(toOffset: block * blockSize)
                 var left = count * blockSize
                 while left > 0 {
@@ -274,6 +287,7 @@ nonisolated enum SystemImageImport {
                     }
                 }
             case 0xcac2: // fill
+                guard bytes == 4 else { throw SkinImageError.archive }
                 guard let value = try input.read(upToCount: 4), value.count == 4 else {
                     throw SystemInstallation.Problem.invalid("The sparse image ends early.")
                 }
@@ -287,13 +301,18 @@ nonisolated enum SystemImageImport {
                         left -= UInt64(piece.count)
                     }
                 }
-            case 0xcac3: break // don't care: the file is already zero there
-            case 0xcac4: try input.seek(toOffset: try input.offset() + bytes) // CRC
+            case 0xcac3: // The hole is already zero.
+                guard bytes == 0 else { throw SkinImageError.archive }
+            case 0xcac4:
+                guard count == 0, bytes == 4, try input.read(upToCount: 4)?.count == 4 else {
+                    throw SkinImageError.archive
+                }
             default: throw SystemInstallation.Problem.invalid("The sparse image has a chunk this version does not read.")
             }
             block += count
             progress(Double(index + 1) / Double(max(chunks, 1)), "Expanding the sparse image")
         }
+        guard block == blocks else { throw SkinImageError.archive }
     }
 
     // MARK: - Layouts
@@ -367,7 +386,7 @@ nonisolated enum SystemImageImport {
     /// What the host's layout parser would refuse (android_layout.cpp), in
     /// words, or nil.
     static func hostProblem(_ disk: DiskLayout) -> String? {
-        guard disk.alignment % 4096 == 0, disk.size % disk.alignment == 0 else { return "The disk is not aligned to 4 KiB." }
+        guard disk.alignment > 0, disk.alignment % 4096 == 0, disk.size % disk.alignment == 0 else { return "The disk is not aligned to 4 KiB." }
         guard disk.entryCount > 0, disk.entryCount <= 4096, disk.tableBytes % sector == 0 else {
             return "The disk's GPT has an unsupported entry count."
         }
@@ -410,7 +429,7 @@ nonisolated enum SystemImageImport {
         let h = [UInt8](header)
         func le(_ b: [UInt8], _ o: Int, _ n: Int) -> UInt64 { (0 ..< n).reduce(0) { $0 | UInt64(b[o + $1]) << (8 * UInt64($1)) } }
         let entriesLBA = le(h, 72, 8), count = le(h, 80, 4), entryStride = le(h, 84, 4)
-        guard entryStride == entrySize, count > 0, count <= 4096 else {
+        guard entryStride == entrySize, count > 0, count <= 4096, entriesLBA < size / sector else {
             throw SystemInstallation.Problem.invalid("The disk's GPT has an unsupported entry size.")
         }
         try handle.seek(toOffset: entriesLBA * sector)
@@ -424,6 +443,7 @@ nonisolated enum SystemImageImport {
             let type = Array(t[o ..< o + 16])
             if type.allSatisfy({ $0 == 0 }) { continue }
             let first = le(t, o + 32, 8), last = le(t, o + 40, 8)
+            guard first <= last, last < size / sector else { throw SkinImageError.archive }
             var name = ""
             for c in stride(from: o + 56, to: o + 128, by: 2) {
                 let value = UInt16(t[c]) | UInt16(t[c + 1]) << 8

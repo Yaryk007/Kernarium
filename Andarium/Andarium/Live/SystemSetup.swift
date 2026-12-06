@@ -431,6 +431,9 @@ struct SystemSetupView: View {
                         Button("Cancel", role: .cancel) { job.cancel() }
                     } else if alreadyInstalled {
                         Button("Use installed system") { finish(choice) }
+                        if choice.oneOSImage != nil || choice.skin != nil {
+                            Button("Download and reinstall system image") { start() }
+                        }
                     } else if choice == .lineageGApps {
                         Button("Import LineageOS with GApps", systemImage: "folder") { picking = true }
                         Text("Choose an Andarium guest ZIP built from LineageOS r28 with GApps included.")
@@ -453,6 +456,9 @@ struct SystemSetupView: View {
                             InstallLogView(text: log)
                         } label: {
                             Label("Install log", systemImage: "doc.text.magnifyingglass")
+                        }
+                        if let previous = try? String(contentsOf: InstallLog.previous, encoding: .utf8) {
+                            NavigationLink("Previous install log") { InstallLogView(text: previous) }
                         }
                     } footer: {
                         Text("Each step of the last install, with the memory and storage it had. Share it when an install fails or Andarium closes during one.")

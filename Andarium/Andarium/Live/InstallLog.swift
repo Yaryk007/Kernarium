@@ -16,6 +16,7 @@ nonisolated enum InstallLog {
             .appendingPathComponent("Logs", isDirectory: true)
         return folder.appendingPathComponent("install.log")
     }()
+    static let previous = url.deletingLastPathComponent().appendingPathComponent("install-previous.log")
     static let finishedMarker = "== Install finished"
     static let failedMarker = "== Install failed"
     static let cancelledMarker = "== Install cancelled"
@@ -27,7 +28,7 @@ nonisolated enum InstallLog {
     }
     private static let state = State()
 
-    /// Starts a new log for one install, replacing the last one.
+    /// Starts a new log for one install, keeping the preceding attempt.
     static func begin(_ title: String) {
         state.lock.lock()
         defer { state.lock.unlock() }
@@ -36,6 +37,9 @@ nonisolated enum InstallLog {
         state.lastFraction = [:]
         let manager = FileManager.default
         try? manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if manager.fileExists(atPath: url.path) {
+            guard rename(url.path, previous.path) == 0 else { return }
+        }
         guard manager.createFile(atPath: url.path, contents: nil) else { return }
         state.handle = try? FileHandle(forWritingTo: url)
         let info = Bundle.main.infoDictionary
