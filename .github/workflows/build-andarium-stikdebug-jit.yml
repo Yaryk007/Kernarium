@@ -97,9 +97,18 @@ jobs:
             .build/dependencies
           key: ${{ steps.dependencies-cache.outputs.cache-primary-key }}
 
+      - name: Install the official stock guest's translated libraries
+        run: |
+          archive="$RUNNER_TEMP/andarium-aot.tar.gz"
+          release=lineage24-mainline6.18-4k-20261201-los24-r33
+          curl --fail --location --retry 3 "https://github.com/imxieyi/Kernarium/releases/download/andarium-1.2/$release-aot.tar.gz" --output "$archive"
+          printf '%s  %s\n' ea0d65feaf759e12eb488c12e4a0516bc9ba9dea5395040331741607b0ae2856 "$archive" | shasum -a 256 --check
+          mkdir -p ".build/android/aot/$release"
+          tar -xzf "$archive" --strip-components=1 -C ".build/android/aot/$release"
+
       - name: Build the Android runtime
         run: |
-          cmake --preset kernarium-ios-device-android -DUML_AOT_MODE=OFF
+          cmake --preset kernarium-ios-device-android -DUML_AOT_MODE=ON
           cmake --build --preset kernarium-ios-device-android --parallel "$(sysctl -n hw.ncpu)"
           Kernarium/scripts/package-ios-frameworks.sh --sdk device --runtimes android
 
@@ -119,6 +128,7 @@ jobs:
 
       - name: Package unsigned IPA
         run: |
+          test -f "$DERIVED_DATA/Build/Products/Release-iphoneos/Andarium.app/Frameworks/UmlArm64Aot.framework/UmlArm64Aot"
           test ! -e "$DERIVED_DATA/Build/Products/Release-iphoneos/Andarium.app/andarium-system"
           mkdir -p "$RUNNER_TEMP/andarium-ipa/Payload"
           cp -R "$DERIVED_DATA/Build/Products/Release-iphoneos/Andarium.app" \

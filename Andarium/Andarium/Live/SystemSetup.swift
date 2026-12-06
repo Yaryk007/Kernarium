@@ -163,7 +163,7 @@ nonisolated enum SystemInstallation {
     static let selectionFile = "selected-os"
     static let officialURL = URL(string: "https://github.com/imxieyi/Kernarium/releases/download/andarium-1.2/Andarium-1.2-19.ipa")!
     static let officialBytes: Int64 = 1_269_242_800
-    private static let officialRelease = "20261201-los24-r33"
+    static let officialRelease = "20261201-los24-r33"
     static let officialSHA256 = "c15d8135aad2e93c397937fca03adb19c67a17e72ffbc9d1d44f7c1d3a0a43d7"
     private static let selectedKey = "andariumSelectedInstalledAndroid"
     static let showPickerKey = "andariumChooseAndroidNextLaunch"

@@ -210,11 +210,9 @@ struct AppEntry {
         }
         model.notchSpaceOn = launch.isEmpty && NotchSpacePreference().isOn
         model.notchSpaceDecidedByLaunch = !launch.isEmpty
-        // The translated libraries run wherever the build carries the
-        // translated-code framework (what Acknowledgements reads); only a
-        // harness launch keeps them out of its run (`ANDARIUM_AOT=0`).
-        model.translatedLibrariesAvailable = !isCustomSystem && Acknowledgements.carries(Acknowledgements.aotFramework)
-        model.translatedLibrariesKeptOut = TranslatedLibrariesLaunch.keptOut(in: environment)
+        model.translatedLibrariesAvailable = Acknowledgements.carries(Acknowledgements.aotFramework)
+        let stockRelease = !isCustomSystem && carried?.identity.releaseID == SystemInstallation.officialRelease
+        model.translatedLibrariesKeptOut = !stockRelease || TranslatedLibrariesLaunch.keptOut(in: environment)
         model.printsStatistics = launch.statistics == true
         // The JIT turns on by itself when a debugger the person attached
         // prepares it; a harness launch states its engine
