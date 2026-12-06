@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import AndariumCore
 import Darwin
 import Foundation
 import SwiftUI
@@ -54,15 +55,24 @@ nonisolated enum AppConsoleLog {
     private static func tee(_ descriptor: Int32) {
         let original = dup(descriptor)
         var ends: [Int32] = [0, 0]
-        guard original >= 0, pipe(&ends) == 0 else { return }
+        guard original >= 0 else { return }
+        guard pipe(&ends) == 0 else {
+            close(original)
+            return
+        }
         guard dup2(ends[1], descriptor) >= 0 else {
             close(ends[0])
             close(ends[1])
+            close(original)
             return
         }
         close(ends[1])
         let input = ends[0]
         let thread = Thread {
+            defer {
+                close(input)
+                close(original)
+            }
             var buffer = [UInt8](repeating: 0, count: 16 * 1024)
             while true {
                 let count = buffer.withUnsafeMutableBytes { read(input, $0.baseAddress, $0.count) }
@@ -214,7 +224,7 @@ final class LogsOverlayWindow: UIWindow {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    deinit {
+    isolated deinit {
         if let defaultsObserver { NotificationCenter.default.removeObserver(defaultsObserver) }
         timer?.invalidate()
     }
