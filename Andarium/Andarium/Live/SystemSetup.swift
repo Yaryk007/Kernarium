@@ -31,6 +31,7 @@ nonisolated enum GuestSystemChoice: String, CaseIterable, Identifiable, Sendable
     case oneOSOneui95 = "OneOS · One UI 9.5, Galaxy S26 Ultra build"
     case oneOSPixelosOnyx = "OneOS · PixelOS 17, POCO F7 build"
     case oneOSEvoxGarnet = "OneOS · Evolution X 17, Redmi Note 13 Pro build"
+    case android18 = "Android 18 Beta 1 (experimental)"
     case custom = "Custom image"
 
     var id: String { rawValue }
@@ -149,6 +150,7 @@ nonisolated enum GuestSystemChoice: String, CaseIterable, Identifiable, Sendable
         case .hyperos: "hyperos"
         case .coloros: "coloros"
         case .oneUI: "one-ui"
+        case .android18: "custom-android18-beta1"
         case .custom: "custom"
         default: "oneos-" + (oneOSImage?.filename ?? rawValue)
         }
@@ -374,7 +376,7 @@ struct SystemSetupView: View {
     private var available: [GuestSystemChoice] {
         let oneOS = GuestSystemChoice.allCases.filter { $0.oneOSImage != nil }
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        return [.lineage] + oneOS + (choice.skin != nil ? [choice] : []) + [.custom]
+        return [.lineage, .android18] + oneOS + (choice.skin != nil ? [choice] : []) + [.custom]
     }
     private var displayedChoice: GuestSystemChoice { choice == .lineageGApps ? .lineage : choice }
     private var alreadyInstalled: Bool {
@@ -392,6 +394,8 @@ struct SystemSetupView: View {
                 } footer: {
                     if displayedChoice == .lineage {
                         Text("Downloads the official LineageOS 24 r33 guest on request. About 1.27 GB.")
+                    } else if choice == .android18 {
+                        Text("Imports Google’s ARM64 preview using the LineageOS r33 boot and vendor partitions.")
                     } else if let image = choice.oneOSImage {
                         Text("Experimental OneOS guest. Downloads \(byteCount(image.bytes)) and uses Andarium’s stock boot and vendor partitions.")
                     } else if let skin = choice.skin {
@@ -434,6 +438,9 @@ struct SystemSetupView: View {
                         if choice.oneOSImage != nil || choice.skin != nil {
                             Button("Download and reinstall system image") { start() }
                         }
+                    } else if choice == .android18 {
+                        Link("Download the ARM64 GSI from Google", destination: URL(string: "https://developer.android.com/about/versions/18/gsi-release-notes#downloads")!)
+                        Button("Import Android 18 ARM64 ZIP", systemImage: "folder") { picking = true }
                     } else if choice == .lineageGApps {
                         Button("Import LineageOS with GApps", systemImage: "folder") { picking = true }
                         Text("Choose an Andarium guest ZIP built from LineageOS r28 with GApps included.")

@@ -21,7 +21,7 @@ public enum GuestManifest {
     public static func fits(_ manifest: Data, as kind: Kind) -> Bool {
         guard let root = try? JSONSerialization.jsonObject(with: manifest) as? [String: Any],
               let family = root["product_family"] as? String, let release = root["release_id"] as? String,
-              let android = root["android"] as? [String: Any], android["major"] as? Int == 17,
+              let android = root["android"] as? [String: Any], let major = android["major"] as? Int,
               (android["abi_list"] as? [String])?.contains("arm64-v8a") == true,
               let kernel = root["kernel"] as? [String: Any], kernel["page_size"] as? Int == 4096,
               (kernel["release"] as? String)?.hasPrefix("6.18.") == true
@@ -31,13 +31,13 @@ public enum GuestManifest {
         let abi = kernel["abi_version"] as? Int
         switch kind {
         case .official(let expected):
-            return isFamily("lineage-24") && !isFamily("lineage-24-gapps") && release == expected
+            return major == 17 && isFamily("lineage-24") && !isFamily("lineage-24-gapps") && release == expected
                 && abi == (expected == "20261201-los24-r33" ? otherABI : officialABI)
         case .gapps(let base):
-            return isFamily("lineage-24-gapps") && abi == officialABI
+            return major == 17 && isFamily("lineage-24-gapps") && abi == officialABI
                 && root["base_release_id"] as? String == base && release != base
         case .other(let name):
-            return (name.map(isFamily) ?? true) && abi == otherABI
+            return (17...18).contains(major) && (name.map(isFamily) ?? true) && abi == otherABI
         }
     }
 }

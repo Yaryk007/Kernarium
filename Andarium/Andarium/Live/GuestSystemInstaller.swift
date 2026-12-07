@@ -95,6 +95,13 @@ nonisolated enum GuestSystemInstaller {
             try SystemInstallation.install(local, choice: choice, at: destination)
             return
         }
+        if choice == .android18 {
+            await report(.working("Verifying Android 18 Beta 1 ARM64…"))
+            guard let local,
+                  try SystemInstallation.archiveDigest(local) == "99bc845a703ec20671bf2281b60d9b7197eb87d30f045ea7312cb2fc7c069ff1" else {
+                throw SystemInstallation.Problem.invalid("Choose Google’s Android 18 Beta 1 ARM64 ZIP without GMS (DP21.261120.006).")
+            }
+        }
         let manager = FileManager.default
         let work = InstallWork(for: choice)
         try work.prepare(source: try sourceIdentity(choice, address: address, local: local))
@@ -557,10 +564,11 @@ nonisolated enum GuestSystemInstaller {
         manifest.removeValue(forKey: "root")
         manifest.removeValue(forKey: "inventory")
         manifest.removeValue(forKey: "acceptance")
-        if choice.oneOSImage != nil || choice.skin != nil {
+        if choice == .android18 || choice.oneOSImage != nil || choice.skin != nil {
             for field in ["boot_options", "display_edges", "media_bridge"] { android.removeValue(forKey: field) }
         }
         if let image = choice.oneOSImage { android["major"] = image.androidMajor }
+        else if choice == .android18 { android["major"] = 18 }
         else if choice.skin != nil { android["major"] = 16 }
         android["fingerprint"] = "andarium/\(family)/\(release)"
         android["build_number"] = imageBuildNumber
