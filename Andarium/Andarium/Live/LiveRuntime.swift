@@ -1532,6 +1532,8 @@ final class LiveRuntime: RuntimeDriver {
             ? phone.housing.map { DisplayCutoutEmulation(housing: $0, height: model?.housingHeight ?? 0) } : nil
         var command = phone.deviceNameCommand
         if phone.housing != nil { command += "; " + (cutout?.enableCommand ?? DisplayCutoutEmulation.disableCommand) }
+        // OneOS Speed mode goes first so that its result never decides whether the settings took.
+        if OneOSPreferences.speedMode { command = "(" + OneOSLaunch.speedCommands + ") >/dev/null 2>&1; " + command }
         let rooted = currentSessionRecord()?.ramdisk == .root
         phoneTask?.cancel()
         phoneTask = Task {

@@ -623,12 +623,15 @@ extension AppEntry {
 
     @MainActor
     func presentSystemSetup(in window: UIWindow, onInstall: @escaping () -> Void) -> Bool {
-        let installed = SystemInstallation.installed != nil
-            || Bundle.main.url(forResource: SystemFolder.name, withExtension: nil) != nil
-        guard (!installed || UserDefaults.standard.bool(forKey: SystemInstallation.showPickerKey)),
-              overrides.isEmpty, ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+        guard overrides.isEmpty, ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
         else { return false }
-        window.rootViewController = UIHostingController(rootView: SystemSetupView(canReturn: installed, didInstall: onInstall))
+        // OneOS is the front end: its picker opens every launch, and Boot hands the
+        // chosen system to Andarium, which starts it.
+        window.rootViewController = UIHostingController(rootView: OneOSRootView { choice in
+            SystemInstallation.select(choice)
+            onInstall()
+            OneOSLaunch.begin(AndariumProcess.shared.model)
+        })
         return true
     }
 }

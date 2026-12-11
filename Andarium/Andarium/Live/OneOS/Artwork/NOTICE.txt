@@ -1,0 +1,3 @@
+The OneOS icon and system artwork in this folder come from OneOS
+(https://github.com/fahadalijaved/OneOS), Copyright 2026 The OneOS Authors,
+Apache License 2.0. The system names and their artwork belong to their makers.

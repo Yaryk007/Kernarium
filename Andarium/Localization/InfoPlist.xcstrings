@@ -6,25 +6,25 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Andarium"
+            "value" : "OneOS"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Andarium"
+            "value" : "OneOS"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Andarium"
+            "value" : "OneOS"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Andarium"
+            "value" : "OneOS"
           }
         }
       }
