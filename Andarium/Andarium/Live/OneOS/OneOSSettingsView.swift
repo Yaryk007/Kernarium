@@ -3,174 +3,119 @@
 import SwiftUI
 import UIKit
 
-/// OneOS Settings in One UI's style: pill rows with their description under them.
+/// OneOS Settings (SettingsPreferenceFragment): One UI preference categories,
+/// each a card of rows with their summaries.
 struct OneOSSettingsView: View {
-    let open: (OneOSSystem) -> Void
+    let pickFile: () -> Void
     let about: () -> Void
 
     @State private var speedMode = OneOSPreferences.speedMode
     @State private var guidedAccessTip = OneOSPreferences.guidedAccessTip
-    @State private var thermal = OneOSPreferences.thermalManager
-    @State private var pickingImage = false
+    @State private var heatCap = OneOSPreferences.thermalManager
+    @State private var newLook = OneOSPreferences.newLook
     @State private var showStorage = false
     @State private var showRepair = false
     @State private var confirmRemove = false
-    @State private var job: Task<Void, Never>?
-    @State private var progress: GuestSystemInstallProgress?
-    @State private var message: String?
+    @State private var showStyle = false
+    @State private var notice: String?
+    @State private var free = OneOSChecks.freeBytes()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if let progress {
-                    OneOSSetupProgress(progress: progress, name: "your image")
-                        .padding(.bottom, 12)
-                }
-                if let message {
-                    Text(message)
-                        .font(.subheadline)
-                        .padding(18)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(OneOSTheme.card))
-                        .padding(.bottom, 12)
-                }
-
-                OneOSSectionHeader("Setup and space")
-                OneOSSettingRow(symbol: "square.and.arrow.down.on.square", title: "Load custom GSI",
-                                detail: "Pick the file you downloaded and check it", disabled: job != nil) {
-                    pickingImage = true
-                }
-                OneOSSettingRow(symbol: "chart.pie", title: "Manage OneOS storage",
-                                detail: "Systems you set up, and the space each one takes") {
-                    showStorage = true
-                }
-                OneOSSettingRow(symbol: "arrow.clockwise", title: "Repair OneOS systems",
-                                detail: "Set a system up again, keeping its apps and data", disabled: job != nil) {
-                    showRepair = true
-                }
-                OneOSSettingRow(symbol: "trash", title: "Remove OneOS data",
-                                detail: "Delete the systems, their apps and data, and the logs OneOS put on this iPhone",
-                                disabled: job != nil) {
-                    confirmRemove = true
+                OneOSSection(title: "Setup and space") {
+                    OneOSRow(title: "Use a downloaded file", summary: "Pick the file you downloaded and check it",
+                             symbol: "folder", action: pickFile)
+                    OneOSRow(title: "Free up space",
+                             summary: free.map { "\(OneOSFormat.bytes($0)) free · systems you set up" }
+                                ?? "Systems you set up, and the space each one takes",
+                             symbol: "chart.pie") { showStorage = true }
+                    OneOSRow(title: "Repair or start fresh",
+                             summary: "Set it up again, keeping its apps and data or starting fresh",
+                             symbol: "arrow.clockwise") { showRepair = true }
+                    OneOSRow(title: "Remove OneOS data",
+                             summary: "Remove every system and log OneOS put on this phone. To remove just one system, use its card.",
+                             symbol: "trash", enabled: !OneOSSetupJob.shared.busy) { confirmRemove = true }
                 }
 
-                OneOSSectionHeader("Speed")
-                OneOSToggleGroup {
-                    OneOSToggleRow(title: "Speed mode", isOn: $speedMode)
-                } footer: {
-                    "Draws Android at the fastest resolution and halves its animations, so the system feels quick on a phone. Turn it off for the sharpest picture."
-                }
-                OneOSToggleGroup {
-                    OneOSToggleRow(title: "Enable OneOS thermal manager", isOn: $thermal)
-                } footer: {
-                    "iOS slows the phone when it gets hot. While it is hot, OneOS lowers the system’s frame rate so the phone can cool down."
-                }
-
-                OneOSSectionHeader("Sessions")
-                OneOSToggleGroup {
+                OneOSSection(title: "Sessions") {
                     NavigationLink {
                         OneOSLogView(title: "Last session", text: BootLog.read())
                     } label: {
-                        HStack {
-                            Text("Last session").foregroundStyle(.white)
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(OneOSTheme.secondary)
-                        }
-                        .font(.system(size: 18))
-                        .padding(.horizontal, 22)
-                        .frame(minHeight: 64)
+                        OneOSRowLabel(title: "Last session", summary: nil)
                     }
-                    Divider().overlay(.white.opacity(0.1)).padding(.horizontal, 22)
+                    .buttonStyle(OneOSRowStyle())
+                    OneOSToggleRow(title: "Cool down when hot",
+                                   summary: "Android's heat control doesn't reach the iPhone. When the iPhone gets hot, OneOS slows the system until the phone cools down.",
+                                   isOn: $heatCap)
+                    OneOSToggleRow(title: "Speed mode",
+                                   summary: "Draws the system at the fastest resolution and shortens its animations, so it feels quick on a phone. Turn it off for the sharpest picture.",
+                                   isOn: $speedMode)
+                    OneOSToggleRow(title: "Recommend Guided Access",
+                                   summary: "Before a boot, OneOS reminds you to turn on Guided Access, so iOS swipes can't leave the system by accident.",
+                                   isOn: $guidedAccessTip)
                     NavigationLink {
-                        OneOSLogView(title: "Last setup", text: InstallLog.read())
+                        OneOSLogView(title: "Session logs", text: InstallLog.read())
                     } label: {
-                        HStack {
-                            Text("Last setup").foregroundStyle(.white)
-                            Spacer()
-                            Image(systemName: "chevron.right").foregroundStyle(OneOSTheme.secondary)
-                        }
-                        .font(.system(size: 18))
-                        .padding(.horizontal, 22)
-                        .frame(minHeight: 64)
+                        OneOSRowLabel(title: "Session logs",
+                                      summary: "Share them with the OneOS team. Personal info is removed first.")
                     }
-                    Divider().overlay(.white.opacity(0.1)).padding(.horizontal, 22)
-                    OneOSToggleRow(title: "Recommend Guided Access", isOn: $guidedAccessTip)
-                } footer: {
-                    "Before a boot, OneOS reminds you to turn on Guided Access so iOS gestures cannot leave the system by accident."
+                    .buttonStyle(OneOSRowStyle())
                 }
 
-                OneOSSectionHeader("About")
-                OneOSSettingRow(symbol: "info.circle", title: "About OneOS",
-                                detail: "Version, credits and licences", action: about)
+                OneOSSection(title: "Appearance") {
+                    OneOSRow(title: "Interface style",
+                             summary: "\(newLook ? "New look" : "Classic"). Screens change the next time they open.") {
+                        showStyle = true
+                    }
+                }
+
+                OneOSSection(title: "Help and about") {
+                    OneOSRow(title: "About OneOS", action: about)
+                }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 10)
             .padding(.bottom, 40)
         }
         .scrollIndicators(.hidden)
         .background(OneOSTheme.background.ignoresSafeArea())
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.large)
+        .onAppear { free = OneOSChecks.freeBytes() }
         .onChange(of: speedMode) { _, value in OneOSPreferences.speedMode = value }
         .onChange(of: guidedAccessTip) { _, value in OneOSPreferences.guidedAccessTip = value }
-        .onChange(of: thermal) { _, value in OneOSPreferences.thermalManager = value }
-        .documentCopyPicker(isPresented: $pickingImage, types: [.item]) { result in
-            switch result {
-            case .success(let copies):
-                guard let source = copies.urls.first else { return }
-                installCustom(source, keep: copies.folder)
-            case .failure(let failure):
-                message = failure.localizedDescription
-            }
+        .onChange(of: heatCap) { _, value in OneOSPreferences.thermalManager = value }
+        .onChange(of: newLook) { _, value in OneOSPreferences.newLook = value }
+        .confirmationDialog("Interface style", isPresented: $showStyle, titleVisibility: .visible) {
+            Button("Classic") { newLook = false }
+            Button("New look") { newLook = true }
         }
-        .sheet(isPresented: $showStorage) { OneOSStorageSheet() }
+        .sheet(isPresented: $showStorage, onDismiss: { free = OneOSChecks.freeBytes() }) { OneOSStorageSheet() }
         .sheet(isPresented: $showRepair) {
             OneOSRepairSheet { system in
                 showRepair = false
                 repair(system)
             }
         }
-        .confirmationDialog("Remove OneOS data?", isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("Remove everything", role: .destructive) { removeAll() }
+        .alert("Remove all OneOS data?", isPresented: $confirmRemove) {
+            Button("Remove", role: .destructive) { removeAll() }
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Every system you set up, its apps and data, and OneOS’s logs are deleted. This can’t be undone.")
+            Text("This deletes everything OneOS put on this phone: every system you set up, with the apps and accounts in it, and the session logs. iOS and its apps and data are not touched. OneOS stays installed, and downloaded system files stay where you saved them. This can't be undone.")
+        }
+        .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+            Button("OK", role: .cancel) {}
         }
     }
 
-    private func installCustom(_ source: URL, keep folder: PickedFolder?) {
-        let destination = SystemInstallation.directory(for: .custom)
-        message = nil
-        progress = .working("Checking the image…")
-        UIApplication.shared.isIdleTimerDisabled = true
-        job = Task {
-            defer {
-                UIApplication.shared.isIdleTimerDisabled = false
-                withExtendedLifetime(folder) {}
-                job = nil
-                progress = nil
-            }
-            do {
-                if FileManager.default.fileExists(atPath: destination.path) {
-                    try FileManager.default.removeItem(at: destination)
-                }
-                try await GuestSystemInstaller.install(.custom, address: "", local: source, at: destination) { update in
-                    progress = update
-                }
-                message = "Your image is ready. Find it at the end of the picker."
-                open(OneOSSystem.custom)
-            } catch {
-                if !Task.isCancelled { message = error.localizedDescription }
-            }
-        }
-    }
-
-    /// Set a system up again: its disk is replaced, its apps and data stay.
+    /// Set a system up again: its disk is made again, its apps and data stay.
     private func repair(_ system: OneOSSystem) {
         do {
             let folder = SystemInstallation.directory(for: system.choice)
             if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
-            open(system)
+            notice = "Tap Set up on \(system.name)'s card to set it up again. Its apps and data stay."
         } catch {
-            message = error.localizedDescription
+            notice = error.localizedDescription
         }
     }
 
@@ -185,94 +130,54 @@ struct OneOSSettingsView: View {
         }
         try? FileManager.default.removeItem(at: BootLog.current)
         try? FileManager.default.removeItem(at: BootLog.previous)
-        message = failed.isEmpty ? "OneOS data removed." : "Some data could not be removed: \(failed.joined(separator: ", "))."
+        OneOSPreferences.lastSystem = nil
+        free = OneOSChecks.freeBytes()
+        notice = failed.isEmpty ? "OneOS data removed." : "Some data could not be removed: \(failed.joined(separator: ", "))."
     }
 }
 
-// MARK: Rows
-
-struct OneOSSectionHeader: View {
+/// A row's text, for rows that are navigation links.
+struct OneOSRowLabel: View {
     let title: String
-    init(_ title: String) { self.title = title }
+    let summary: String?
 
     var body: some View {
-        Text(title)
-            .font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(OneOSTheme.secondary)
-            .padding(.leading, 26)
-            .padding(.top, 26)
-            .padding(.bottom, 12)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// A One UI pill row: icon and title in the pill, the description under it.
-struct OneOSSettingRow: View {
-    let symbol: String
-    let title: String
-    let detail: String
-    var disabled = false
-    let action: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Button(action: action) {
-                HStack(spacing: 22) {
-                    Image(systemName: symbol)
-                        .font(.system(size: 22))
-                        .frame(width: 30)
-                    Text(title)
-                        .font(.system(size: 19))
-                    Spacer()
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 18)).foregroundStyle(.white)
+                if let summary {
+                    Text(summary).font(.system(size: 14)).foregroundStyle(OneOSTheme.prebootSecondary)
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 26)
-                .frame(minHeight: 66)
-                .background(Capsule().fill(OneOSTheme.row))
-                .contentShape(Capsule())
             }
-            .buttonStyle(OneOSPressStyle())
-            .disabled(disabled)
-            .opacity(disabled ? 0.45 : 1)
-            Text(detail)
-                .font(.system(size: 15))
-                .foregroundStyle(OneOSTheme.secondary)
-                .padding(.horizontal, 26)
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
         }
-        .padding(.bottom, 16)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .frame(minHeight: summary == nil ? 52 : 73)
+        .contentShape(.rect)
     }
 }
 
-struct OneOSToggleGroup<Content: View>: View {
-    @ViewBuilder let content: Content
-    let footer: () -> String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(spacing: 0) { content }
-                .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(OneOSTheme.row))
-            Text(footer())
-                .font(.system(size: 15))
-                .foregroundStyle(OneOSTheme.secondary)
-                .padding(.horizontal, 26)
-        }
-        .padding(.bottom, 16)
-    }
-}
-
+/// SwitchPreferenceCompat: the title and summary, then One UI's switch.
 struct OneOSToggleRow: View {
     let title: String
+    var summary: String?
     @Binding var isOn: Bool
 
     var body: some View {
         Toggle(isOn: $isOn) {
-            Text(title).font(.system(size: 18)).foregroundStyle(.white)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 18)).foregroundStyle(.white)
+                if let summary {
+                    Text(summary).font(.system(size: 14)).foregroundStyle(OneOSTheme.prebootSecondary)
+                }
+            }
         }
-        .tint(OneOSTheme.blue)
-        .padding(.horizontal, 22)
-        .frame(minHeight: 64)
+        .tint(OneOSTheme.prebootPrimary)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .frame(minHeight: summary == nil ? 52 : 73)
     }
 }
 
@@ -287,17 +192,17 @@ struct OneOSStorageSheet: View {
         NavigationStack {
             List {
                 if entries.isEmpty {
-                    Text("No systems are set up yet.").foregroundStyle(.secondary)
+                    Text("No systems are set up yet.").foregroundStyle(OneOSTheme.secondary)
                 }
                 ForEach(entries, id: \.system.id) { entry in
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(entry.system.name)
-                            Text(entry.system.device).font(.footnote).foregroundStyle(.secondary)
+                            Text(entry.system.device).font(.footnote).foregroundStyle(OneOSTheme.secondary)
                         }
                         Spacer()
                         Text(ByteCountFormatter.string(fromByteCount: entry.bytes, countStyle: .file))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(OneOSTheme.secondary)
                     }
                     .swipeActions {
                         Button("Delete", role: .destructive) { confirm = entry.system }
@@ -318,7 +223,7 @@ struct OneOSStorageSheet: View {
                     }
                 }
             } message: {
-                Text("Its disk is deleted. Set it up again from the picker.")
+                Text("Its disk, apps and data are deleted. Set it up again from its card.")
             }
         }
         .preferredColorScheme(.dark)
@@ -354,7 +259,7 @@ struct OneOSRepairSheet: View {
             List {
                 let installed = OneOSSystem.all.filter(\.isInstalled)
                 if installed.isEmpty {
-                    Text("No systems are set up yet.").foregroundStyle(.secondary)
+                    Text("No systems are set up yet.").foregroundStyle(OneOSTheme.secondary)
                 }
                 ForEach(installed) { system in
                     Button {
@@ -362,7 +267,7 @@ struct OneOSRepairSheet: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(system.name).foregroundStyle(.primary)
-                            Text(system.device).font(.footnote).foregroundStyle(.secondary)
+                            Text(system.device).font(.footnote).foregroundStyle(OneOSTheme.secondary)
                         }
                     }
                 }
@@ -455,53 +360,7 @@ struct OneOSAboutView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(OneOSTheme.row))
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(OneOSTheme.card))
     }
 }
 
-// MARK: Before you start
-
-struct OneOSOnboardingView: View {
-    let done: () -> Void
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    OneOSWordmark(size: 38).padding(.top, 40)
-                    Text("Before you start")
-                        .font(.system(size: 34, weight: .bold))
-                    point("iphone.gen3", "Another Android, next to iOS",
-                          "OneOS runs One UI, ColorOS, HyperOS and more inside this app. iOS stays as it is; nothing is flashed.")
-                    point("lock.open", "No root, keep your passcode",
-                          "Each system runs in a virtual machine, so you don’t need root and you don’t remove your screen lock.")
-                    point("bolt", "JIT makes it fast",
-                          "With JIT on (StikDebug), systems run many times faster. Without it they still boot, slowly.")
-                    point("hand.raised", "Guided Access is recommended",
-                          "Turn on Guided Access in Settings › Accessibility, and triple-click the side button after booting, so iOS swipes don’t leave the system.")
-                    point("exclamationmark.triangle", "Experimental",
-                          "Systems other than LineageOS are experimental and may not finish booting. Their apps and data stay inside this app.")
-                }
-                .padding(.horizontal, 26)
-                .padding(.bottom, 30)
-            }
-            OneOSPillButton(title: "Continue", style: .primary, action: done)
-                .padding(.vertical, 20)
-        }
-        .background(OneOSTheme.background.ignoresSafeArea())
-    }
-
-    private func point(_ symbol: String, _ title: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 16) {
-            Image(systemName: symbol)
-                .font(.system(size: 22))
-                .foregroundStyle(OneOSTheme.lightBlue)
-                .frame(width: 30)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.system(size: 18, weight: .semibold))
-                Text(text).font(.system(size: 15)).foregroundStyle(OneOSTheme.secondary)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-}

@@ -9,10 +9,10 @@ import UIKit
 
 /// What the OneOS picker shows of a system Andarium can install.
 nonisolated struct OneOSSystem: Identifiable, Hashable, Sendable {
+    /// The card's badge, as OneOS words it.
     enum Status: String, Sendable {
         case optimised = "Optimised"
         case experimental = "Experimental"
-        case custom = "Your image"
     }
 
     let choice: GuestSystemChoice
@@ -109,7 +109,7 @@ nonisolated struct OneOSSystem: Identifiable, Hashable, Sendable {
     static let custom = OneOSSystem(
         choice: .custom, name: "Custom GSI", device: "Loaded from Files",
         tagline: "An Andarium-compatible Android image.", artwork: "oneos_android18",
-        status: .custom, accent: Color(red: 0.45, green: 0.50, blue: 0.60))
+        status: .experimental, accent: Color(red: 0.45, green: 0.50, blue: 0.60))
 
     /// The systems the picker lists: the catalog, then a custom image once one is installed.
     static var listed: [OneOSSystem] {
@@ -133,19 +133,53 @@ nonisolated enum OneOSArtwork {
     }
 }
 
-/// One UI's dark palette, as the OneOS app draws it.
+/// OneOS's night palette and sizes (values-night/colors*.xml, dimens.xml).
 nonisolated enum OneOSTheme {
-    static let background = Color.black
-    static let card = Color(red: 0.11, green: 0.11, blue: 0.12)
-    static let row = Color(red: 0.125, green: 0.125, blue: 0.135)
-    static let blue = Color(red: 0.24, green: 0.44, blue: 0.88)
-    static let lightBlue = Color(red: 0.36, green: 0.55, blue: 0.96)
-    static let secondary = Color(white: 0.62)
-    static let good = Color(red: 0.18, green: 0.25, blue: 0.22)
-    static let warn = Color(red: 0.28, green: 0.21, blue: 0.17)
-    static let bad = Color(red: 0.33, green: 0.14, blue: 0.15)
-    static let pending = Color(red: 0.16, green: 0.16, blue: 0.18)
+    static func hex(_ value: UInt32, alpha: Double = 1) -> Color {
+        Color(.sRGB, red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255,
+              blue: Double(value & 0xFF) / 255, opacity: alpha)
+    }
+
+    static let background = hex(0x000000)        // oneos_page_background
+    static let prebootPage = hex(0x010102)       // preboot_page
+    static let card = hex(0x17171A)              // preboot_card, catalog_card_bg
+    static let checkSurface = hex(0x2E2E30)      // oneos_check_surface
+    static let prebootSecondary = hex(0x848487)  // preboot_secondary
+    static let prebootPrimary = hex(0x387AFF)    // preboot_primary
+    static let primary = hex(0x2F6FE0)           // oneos_primary
+    static let primaryText = hex(0x6E9BFF)       // oneos_primary_text
+    static let brandBlue = hex(0x1C5FD6)         // oneos_blue
+    static let secondary = hex(0xA6A6A6)         // oneos_text_secondary
+    static let body = hex(0xD0D0D0)              // oneos_text_body
+    static let icon = hex(0xD0D0D0)              // oneos_icon
+    static let buttonSecondary = hex(0x333333)   // oneos_button_secondary_bg
+    static let ringTrack = hex(0x2C313A)         // oneos_ring_track
+    static let stepPending = hex(0x6B7280)       // oneos_step_pending
+    static let overlay = hex(0x010102, alpha: 0.6) // catalog_overlay_bg (#99010102)
+    static let cardStroke = Color.white.opacity(0.2) // #33FFFFFF
+    static let ok = hex(0x3EB66E)                // oui functional green
+    static let warn = hex(0xE7832B)              // oui functional orange
+    static let block = hex(0xF0433E)             // oui functional red
+    static let onboardingTop = hex(0x00233F)
+    static let onboardingCenter = hex(0x081928)
+    static let onboardingBottom = hex(0x101010)
+
+    /// sesl_rounded_corner_radius: the corners of every One UI card.
+    static let cardRadius: CGFloat = 26
+    /// catalog_card_clip: the artwork's corners.
+    static let artworkRadius: CGFloat = 28
+
+    /// A check tile tinted by its level: 16% of the level's colour over the neutral surface.
+    static func tile(_ level: OneOSLevel) -> Color {
+        switch level {
+        case .ok, .info: checkSurface
+        case .warn: hex(0x4B3E33)
+        case .block: hex(0x4E2F31)
+        }
+    }
 }
+
+nonisolated enum OneOSLevel: Sendable { case ok, info, warn, block }
 
 /// Settings the OneOS front end keeps.
 nonisolated enum OneOSPreferences {
@@ -154,6 +188,7 @@ nonisolated enum OneOSPreferences {
     static let speedModeKey = "oneosSpeedMode"
     static let guidedAccessTipKey = "oneosGuidedAccessTip"
     static let thermalKey = "oneosThermalManager"
+    static let newLookKey = "oneosNewLook"
 
     static var speedMode: Bool {
         get { UserDefaults.standard.object(forKey: speedModeKey) as? Bool ?? true }
@@ -166,6 +201,11 @@ nonisolated enum OneOSPreferences {
     static var thermalManager: Bool {
         get { UserDefaults.standard.object(forKey: thermalKey) as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: thermalKey) }
+    }
+    /// Interface style: Classic (false, the default) or New look.
+    static var newLook: Bool {
+        get { UserDefaults.standard.bool(forKey: newLookKey) }
+        set { UserDefaults.standard.set(newValue, forKey: newLookKey) }
     }
     static var lastSystem: GuestSystemChoice? {
         get { UserDefaults.standard.string(forKey: lastSystemKey).flatMap(GuestSystemChoice.init(rawValue:)) }
